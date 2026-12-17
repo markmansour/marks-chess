@@ -42,6 +42,30 @@ public class BoardStateConsistencyTest {
         assertThat(enPassantCaptures).as("en passant captures exercised").isPositive();
     }
 
+    // A long line (well past the 64-slot initial history capacity) unwinds exactly.
+    @Test public void longLineUndoesToTheStartPosition() {
+        Game game = new Game();
+        List<String> fens = new ArrayList<>();
+        List<Long> keys = new ArrayList<>();
+
+        for (int ply = 0; ply < 200; ply++) {
+            MoveList<Move> moves = game.generateMoves();
+            if (moves.isEmpty()) break;
+            fens.add(game.asFen());
+            keys.add(game.getZobristKey());
+            game.move(moves.get(ply % moves.size()));  // deterministic but varied
+            assertThat(game.getBoard().cachesConsistent()).as("caches at ply %d", ply).isTrue();
+        }
+
+        assertThat(fens).as("plies played").hasSizeGreaterThan(64);
+
+        for (int ply = fens.size() - 1; ply >= 0; ply--) {
+            game.undo();
+            assertThat(game.asFen()).as("FEN after undoing ply %d", ply).isEqualTo(fens.get(ply));
+            assertThat(game.getZobristKey()).as("key after undoing ply %d", ply).isEqualTo(keys.get(ply));
+        }
+    }
+
     private void walkFrom(String fen) {
         Game game = new Game(fen);
         assertThat(game.getBoard().cachesConsistent()).as("caches after loading %s", fen).isTrue();

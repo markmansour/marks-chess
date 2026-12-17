@@ -17,7 +17,6 @@ public class Game {
     final static Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     private static final int MOVE_LIST_CAPACITY = 220;
 
-    record History(Move move, long[] boards, int enPassantTarget, boolean check, int castlingRights, Piece[] pieceCache, long hash, int movesWithoutCaptureOrPawnMove, int fullmoveCounter) {}
 
     protected final Board board;
     protected PlayerColor activePlayerColor;
@@ -30,7 +29,20 @@ public class Game {
     private int movesWithoutCaptureOrPawnMove = 0;   // the FEN halfmove clock (for the 50-move rule)
     private int fullmoveCounter = 1;                  // the FEN fullmove counter
 
-    private final List<History> historyOfMoves = new ArrayList<>();
+    /*
+     * Move history as parallel arrays, one slot per ply, grown on demand. Each slot holds what undo()
+     * needs: the board's journal mark (square changes are rolled back from the journal) and the
+     * scalar state from before the move.
+     */
+    private int historySize = 0;
+    private Move[] historyMove = new Move[64];
+    private int[] historyJournalMark = new int[64];
+    private int[] historyEnPassant = new int[64];
+    private int[] historyCastling = new int[64];
+    private int[] historyHalfmove = new int[64];
+    private int[] historyFullmove = new int[64];
+    private long[] historyHash = new long[64];
+    private boolean[] historyCheck = new boolean[64];
     private final List<Move> toRemove = new ArrayList<>(64);
 
     // --------------------------- Constructors ---------------------------
@@ -151,24 +163,21 @@ public class Game {
         Piece enPassantPiece = getBoard().get(location);
         Move enPassantMove = new Move(enPassantPiece, location, move.getEnPassantTarget(), true);
 
-        // simplified move/undo.
-        long[] boardsBackup = getBoard().copyOfBoards();
-        Piece[] piecesBackup = getBoard().copyOfPieceCache();
-        int backupEnPassant = getBoard().getEnPassantTarget();
+        // Probe the en passant capture and roll it back. The probe is not in the move history, so
+        // en passant and the Zobrist key are saved and restored here.
+        int mark = board.mark();
+        int backupEnPassant = board.getEnPassantTarget();
         long hash = getZobristKey();
 
-        this.getBoard().update(enPassantMove);
+        board.update(enPassantMove);
         board.setEnPassantTarget(move.getEnPassantTarget());
 
         if(isPlayerInCheck(getActivePlayerColor().otherColor())) {
             exposesCheck = true;
         }
 
-        this.getBoard().setBoards(boardsBackup);
-        this.getBoard().setPieceCache(piecesBackup);
-        getBoard().setEnPassantTarget(backupEnPassant);
-
-        board.calculateAllCacheBoards();  // this could also be backed up and restored rather than recalculated.
+        board.rollback(mark);
+        board.restoreEnPassantTarget(backupEnPassant);
         board.forceZobristKey(hash);
 
         return exposesCheck;
@@ -389,22 +398,17 @@ public class Game {
     }
 
     public void move(Move move) {
-        long[] boardsBeforeUpdate = getBoard().copyOfBoards();
-        Piece[] copyOfPieceCache = Arrays.copyOf(getBoard().getPieceCache(), getBoard().getPieceCache().length);
+        if (historySize == historyMove.length) growHistory();
 
-        // TODO: the depth of historyOfMoves is only as deep as the depth traversal (so no very large - currently depth 6 max)
-        //       Therefore convert this to a fixed size array (and reuse the arrays instead of reallocated them).
-        historyOfMoves.add(new History(
-            move,
-            boardsBeforeUpdate,
-            board.getEnPassantTarget(),
-            check,
-            board.getCastlingRights(),
-            copyOfPieceCache,
-            board.getZobristKey(),
-            movesWithoutCaptureOrPawnMove,
-            fullmoveCounter
-        ));
+        int slot = historySize++;
+        historyMove[slot] = move;
+        historyJournalMark[slot] = board.mark();
+        historyEnPassant[slot] = board.getEnPassantTarget();
+        historyCastling[slot] = board.getCastlingRights();
+        historyHalfmove[slot] = movesWithoutCaptureOrPawnMove;
+        historyFullmove[slot] = fullmoveCounter;
+        historyHash[slot] = board.getZobristKey();
+        historyCheck[slot] = check;
 
         updateBoard(move);
         switchActivePlayer();
@@ -417,27 +421,36 @@ public class Game {
     }
 
     public Move undo() {
-        int size = historyOfMoves.size();
-        History h = historyOfMoves.remove(size - 1);
+        int slot = --historySize;
+        Move move = historyMove[slot];
+        historyMove[slot] = null;  // don't retain the Move
 
-        // restore the board
-        getBoard().setBoards(h.boards);          // updates the piece oriented views
-        getBoard().setPieceCache(h.pieceCache);  // updates the board oriented views
-        board.setEnPassantTarget(h.enPassantTarget());
-
-        check = h.check();
-
-        board.setCastlingRights(h.castlingRights());
-
-        switchActivePlayer();
-
-        board.forceZobristKey(h.hash);
+        // Square changes come back from the board's journal; scalars are restored directly and the
+        // Zobrist key is restored wholesale, so none of these steps does incremental Zobrist work.
+        board.rollback(historyJournalMark[slot]);
+        board.restoreEnPassantTarget(historyEnPassant[slot]);
+        board.restoreCastlingRights(historyCastling[slot]);
+        check = historyCheck[slot];
+        activePlayerColor = activePlayerColor.otherColor();
+        board.forceZobristKey(historyHash[slot]);
 
         decrementClock();
-        movesWithoutCaptureOrPawnMove = h.movesWithoutCaptureOrPawnMove();
-        fullmoveCounter = h.fullmoveCounter();
+        movesWithoutCaptureOrPawnMove = historyHalfmove[slot];
+        fullmoveCounter = historyFullmove[slot];
 
-        return h.move;
+        return move;
+    }
+
+    private void growHistory() {
+        int capacity = historyMove.length * 2;
+        historyMove = Arrays.copyOf(historyMove, capacity);
+        historyJournalMark = Arrays.copyOf(historyJournalMark, capacity);
+        historyEnPassant = Arrays.copyOf(historyEnPassant, capacity);
+        historyCastling = Arrays.copyOf(historyCastling, capacity);
+        historyHalfmove = Arrays.copyOf(historyHalfmove, capacity);
+        historyFullmove = Arrays.copyOf(historyFullmove, capacity);
+        historyHash = Arrays.copyOf(historyHash, capacity);
+        historyCheck = Arrays.copyOf(historyCheck, capacity);
     }
 
     private void update50MoveRule(Move move) {
@@ -478,9 +491,9 @@ public class Game {
     public String getMoveHistory() {
         StringBuilder sb = new StringBuilder();
 
-        for(int i = 0; i < historyOfMoves.size(); i++) {
+        for(int i = 0; i < historySize; i++) {
             if(i % 2 == 0) sb.append((i / 2) + 1).append(". ");
-            sb.append(historyOfMoves.get(i).move.toLongSan()).append(" ");
+            sb.append(historyMove[i].toLongSan()).append(" ");
         }
 
         return sb.toString();
@@ -682,10 +695,10 @@ public class Game {
     }
 
     public Move getLastMove() {
-        if(historyOfMoves.isEmpty())
+        if(historySize == 0)
             return null;
 
-        return historyOfMoves.get(historyOfMoves.size() - 1).move();
+        return historyMove[historySize - 1];
     }
 
     // --------------------------- check game state ---------------------------
@@ -709,9 +722,8 @@ public class Game {
     // https://en.wikipedia.org/wiki/Threefold_repetition
     public boolean isRepetition() {
         int n = 2;
-        long[] temp = historyOfMoves.stream().mapToLong(x -> x.hash).toArray();
-
-        int length = temp.length;
+        long[] temp = historyHash;  // only the first historySize slots are live
+        int length = historySize;
         if (length > 3) {
             long lastKey = getZobristKey();
             int rep = 0;
@@ -847,7 +859,7 @@ public class Game {
         logger.atDebug().log("FEN:           {}", asFen());
         logger.atDebug().log("isOver:        {}", isOver());
         logger.atDebug().log("Winner is:     {}", getWinner());
-        logger.atDebug().log("move count:    {}", historyOfMoves.size());
+        logger.atDebug().log("move count:    {}", historySize);
         logger.atDebug().log("moves:         {}", getMoveHistory());
         logger.atDebug().log("");
         logger.atDebug().log("isCheckmated:  {}", isCheckmated());

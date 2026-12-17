@@ -13,10 +13,20 @@ Performance
   king) up to date on every square change instead of recomputing them from all twelve piece boards
   after every move. Perft throughput rose 9–29% (median of three runs; start position depth 5:
   5.6M → 7.2M nodes/s). Node counts are unchanged.
+* `move`/`undo` use make/unmake instead of copy-make. Each move used to copy all piece boards and
+  the 64-square piece cache into a new history record (about 790 bytes); now the board journals
+  each square change and `undo` rolls the journal back, restoring scalars directly. Move history is
+  a set of preallocated arrays. Allocation fell 86% and perft throughput rose a further 14–38%
+  (start position depth 5: 7.2M → 10.0M nodes/s; 1.8× the original). The full EPD suite at depth 5
+  runs in 37 s, down from 63 s. Node counts are unchanged.
+* Removed `Board.setBoards`, `setPieceCache`, `copyOfBoards` and `copyOfPieceCache`. Nothing calls
+  them any more, and replacing the board wholesale between `move` and `undo` would invalidate the
+  journal.
 * Added `BoardStateConsistencyTest`, which walks every EPD position to depth 3 and checks after each
   move and undo that the cached bitboards match a full recomputation and that undo restores the
   FEN, Zobrist key and piece boards exactly. Extra positions with en passant targets (including
-  pinned en passant) cover captures the EPD roots never start with.
+  pinned en passant) cover captures the EPD roots never start with, and a 200-ply line checks that
+  history grows and unwinds exactly.
 * `Board.setByBoard` asserts its square is empty, the one-piece-per-square rule the incremental
   bitboards rely on.
 

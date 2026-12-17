@@ -63,6 +63,20 @@ Done when: invariants hold; `calculateOccupied` disappears from the profile.
 Done when: invariants hold; `move()` allocates nothing but its history slot growth; profile shows no `long[]`/`Piece[]`
 allocation from `Game.move`.
 
+## Results
+
+Medians of three `PerftBenchmark` runs (nodes/s); `DepthTest` EPD d5 wall time.
+
+| | Baseline | T1 | T2 |
+|---|---|---|---|
+| startpos d5 | 5.57M | 7.20M | 9.97M (1.79×) |
+| kiwipete d4 | 6.90M | 8.25M | 9.44M (1.37×) |
+| EPD suite d4 | 7.30M | 7.98M | 9.46M (1.30×) |
+| DepthTest EPD d5 (126 positions) | — | 63 s | 37 s |
+
+Allocation per EPD d4 pass: 9.7 GB → 1.4 GB. Remaining allocation is `Move` objects and move-list arrays (step 4 of
+the wider plan); remaining CPU is dominated by legality checking via make/undo in `cleanUpMoves` (step 3).
+
 ## Measurement protocol
 
 Per task: run `PerftBenchmark` 3× and take the median; record EPD d5 time from `DepthTest`. Report against the baseline

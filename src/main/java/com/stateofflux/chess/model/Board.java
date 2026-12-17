@@ -43,6 +43,20 @@ public class Board {
     protected int castlingRights;
     private int enPassantTarget;
 
+    /*
+     * Change journal for make/unmake. Every square change made through setByBoard, clearByBoard or
+     * clearLocation appends one packed entry; rollback(mark) reverses entries back to a mark.
+     * Entry layout: bit 15 = op (1 = set, 0 = clear), bits 11-14 = board index,
+     * bits 6-10 = piece-cache index at that square before the change, bits 0-5 = location.
+     */
+    private static final int JOURNAL_SET = 1 << 15;
+    private static final Piece[] PIECE_BY_INDEX = new Piece[Piece.SIZE];
+    static {
+        for (Piece p : Piece.values()) PIECE_BY_INDEX[p.getIndex()] = p;
+    }
+    private int[] journal = new int[256];
+    private int journalSize = 0;
+
     // --------------------------- Constructors ---------------------------
     /*
      * RANKS:
@@ -100,6 +114,7 @@ public class Board {
         setByBoard(Piece.BLACK_PAWN,   55);
 
         calculateAllCacheBoards();
+        journalSize = 0;  // setup writes are never rolled back
 
         enPassantTarget = PawnMoves.NO_EN_PASSANT_VALUE;  // set to -1 and don't update zobrist key.  May be better to have a non 0 value (64) so that it is always set and unset?
     }
@@ -113,9 +128,11 @@ public class Board {
         zobristHasher = new ZobristHasher();
 
         enPassantTarget = PawnMoves.NO_EN_PASSANT_VALUE;
+        clearPieceCache();  // initialize all squares to Piece.EMPTY before populating
         this.populate(fen);
         populatePieceCache();
         calculateAllCacheBoards();
+        journalSize = 0;  // setup writes are never rolled back
     }
 
     // --------------------------- Static Methods ---------------------------
@@ -182,11 +199,6 @@ public class Board {
         logger.atDebug().log("    a b c d e f g h");
     }
 
-    public void setBoards(long[] boards) {
-        this.boards = Arrays.copyOf(boards, boards.length);
-        calculateAllCacheBoards();
-    }
-
     public long[] getBoards() {
         return boards;
     }
@@ -222,6 +234,7 @@ public class Board {
         long bit = 1L << location;
         // One piece per square: the incremental caches (and clearByBoard) rely on it.
         assert (occupiedBoard & bit) == 0 : "setByBoard onto occupied square " + location;
+        record(JOURNAL_SET, piece.getIndex(), location);
         this.boards[piece.getIndex()] |= bit;
         setCacheBits(piece.getIndex(), bit);
         zobristHasher.updatePiece(piece, location);
@@ -233,6 +246,7 @@ public class Board {
             return;
 
         long bit = 1L << location;
+        record(0, boardIndex, location);
         this.boards[boardIndex] &= ~bit;
         clearCacheBits(boardIndex, bit);
         zobristHasher.updatePiece(piece, location);
@@ -267,6 +281,40 @@ public class Board {
         }
     }
 
+    private void record(int op, int boardIndex, int location) {
+        if (journalSize == journal.length) journal = Arrays.copyOf(journal, journal.length * 2);
+        journal[journalSize++] = op | (boardIndex << 11) | (pieceCache[location].getIndex() << 6) | location;
+    }
+
+    /** The current journal position, to pass to rollback(). */
+    public int mark() {
+        return journalSize;
+    }
+
+    /*
+     * Undo every square change made since mark, newest first, restoring the piece boards, the cache
+     * boards and the piece cache. The Zobrist key is not touched: callers restore it wholesale.
+     */
+    public void rollback(int mark) {
+        assert mark >= 0 && mark <= journalSize : "rollback to " + mark + " beyond journal size " + journalSize;
+        for (int i = journalSize - 1; i >= mark; i--) {
+            int entry = journal[i];
+            int location = entry & 0x3f;
+            int boardIndex = (entry >>> 11) & 0xf;
+            long bit = 1L << location;
+
+            if ((entry & JOURNAL_SET) != 0) {
+                boards[boardIndex] &= ~bit;
+                clearCacheBits(boardIndex, bit);
+            } else {
+                boards[boardIndex] |= bit;
+                setCacheBits(boardIndex, bit);
+            }
+            pieceCache[location] = PIECE_BY_INDEX[(entry >>> 6) & 0x1f];
+        }
+        journalSize = mark;
+    }
+
     /** True when the cache boards match a full recomputation from the piece boards. Test support. */
     boolean cachesConsistent() {
         // Mirrors calculateAllCacheBoards() exactly.
@@ -289,6 +337,7 @@ public class Board {
             if((boards[i] & bitToClear) != 0) {
                 // clear the bit at the location on all boards
                 // zobristHasher.toggleZorbistMask(bitToClear);
+                record(0, i, location);
                 boards[i] &= ~bitToClear;
                 clearCacheBits(i, bitToClear);
                 cleared = true;
@@ -643,20 +692,8 @@ public class Board {
         calculateOccupied();
     }
 
-    public long[] copyOfBoards() {
-        return getBoards().clone();  // array of primitives will be cloned.
-    }
-
-    public Piece[] copyOfPieceCache() {
-        return Arrays.copyOf(pieceCache, pieceCache.length);
-    }
-
     public Piece[] getPieceCache() {
         return pieceCache;
-    }
-
-    public void setPieceCache(Piece[] pieceCache) {
-        this.pieceCache = pieceCache;
     }
 
     public long getWhite() {
@@ -746,7 +783,16 @@ public class Board {
         zobristHasher.updateCastlingRights(castlingRights);
     }
 
-    // only used in undo()
+    /** Restore castling rights without Zobrist work; the caller restores the key wholesale. */
+    void restoreCastlingRights(int rights) {
+        castlingRights = rights;
+    }
+
+    /** Restore the en passant target without Zobrist work; the caller restores the key wholesale. */
+    void restoreEnPassantTarget(int target) {
+        enPassantTarget = target;
+    }
+
     public void setCastlingRights(int rights) {
         zobristHasher.updateCastlingRights(castlingRights);  // remove the current rights
         castlingRights = rights;
