@@ -13,6 +13,15 @@ Performance testing
   gate runs in the normal test suite, so every PR is protected.
 * Added a perft move-generation throughput benchmark, tracked over time in CI with
   github-action-benchmark. See [performance testing](performance-testing.md).
+* `mvn test -Dtest.groups=PerformanceTest` now passes on a fresh clone. `DepthTest` creates its
+  `profile/` directory, no longer divides by zero on sub-millisecond runs, and reports the total
+  node count across all positions (it logged only the last position, understating EPD-suite
+  throughput about 100-fold). `simplifiedDepthTest` now asserts its perft count.
+* async-profiler in `DepthTest` is opt-in with `-Dprofile=true`, so ordinary runs are not sampled.
+* Surefire picks up `*Benchmark` classes, so the performance group runs `PerftBenchmark` and
+  `HashMoveOrderingBenchmark` without naming them.
+* `PerftBenchmark` adds a whole-suite metric (126 EPD positions, depth 4) for a broader throughput
+  signal.
 
 Build & CI
 * Upgraded the language target to Java 25 (from 17) and refreshed dependencies and Maven plugins to

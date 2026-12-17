@@ -47,7 +47,6 @@ public class DepthTest {
         String resourceName = "perftsuite.epd";
 
         perftRecords = new ArrayList<>();
-        asyncProfiler = AsyncProfiler.getInstance();
 
         try(InputStream contents = DepthTest.class.getClassLoader().getResourceAsStream(resourceName)) {
             assert contents != null;
@@ -342,28 +341,43 @@ public class DepthTest {
             .reduce(0L, Long::sum)).isEqualTo(expected);
     }
 
+    /** Profiling is opt-in: pass -Dprofile=true to write flame graphs to ./profile/. */
+    private static final boolean PROFILE = Boolean.getBoolean("profile");
+
+    private void startProfiler() throws IOException {
+        if (!PROFILE) return;
+        java.nio.file.Files.createDirectories(java.nio.file.Path.of("profile"));
+        if (asyncProfiler == null) asyncProfiler = AsyncProfiler.getInstance();  // loads the native library only when profiling
+        asyncProfiler.start(Events.CPU, 1_000_000);
+    }
+
+    private void stopProfiler(String methodName, long startTime) throws IOException {
+        if (!PROFILE) return;
+        LOGGER.debug(asyncProfiler.dumpFlat(100));
+        asyncProfiler.execute("stop,file=./profile/profile" + methodName + "-" + startTime + ".html");
+    }
+
+    private void logThroughput(String methodName, long startTime, long totalNodes) {
+        long millis = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startTime));
+        LOGGER.info("{}: ran for {} ms and reviewed {} nodes.  {} nodes/second",
+            methodName, millis, totalNodes, (totalNodes * 1000L) / millis);
+    }
+
     private void depthHelper(int depth, ArrayList<PerftRecord> perftRecords) throws NoSuchMethodException, InvocationTargetException, IllegalAccessException, IOException {
-        SortedMap<String, Long> actual;
-        String profile = "EMPTY";
         String methodName = "depthOf" + depth;
         long startTime = System.nanoTime();
-        long endTime;
-        long perftCount = -1;
+        long totalNodes = 0;
+        Method expectedDepthMethod = PerftRecord.class.getMethod("d" + depth);
 
+        startProfiler();
         try {
-            asyncProfiler.start(Events.CPU, 1_000_000);
-
             for(PerftRecord pr : perftRecords) {
-                // LOGGER.info("{}: {}", counter++, pr.FenString());
                 Game game = new Game(pr.FenString());
-                actual = game.perftAtRoot(depth);
-                perftCount = actual.values()
-                    .stream()
-                    .reduce(0L, Long::sum);
+                SortedMap<String, Long> actual = game.perftAtRoot(depth);
+                long perftCount = actual.values().stream().reduce(0L, Long::sum);
+                totalNodes += perftCount;
 
-                Method expectedDepthMethod = PerftRecord.class.getMethod("d" + depth);
                 long expected = Long.valueOf((Integer) expectedDepthMethod.invoke(pr));
-                // LOGGER.info("pulling expected out of {}", pr);
                 if(perftCount != expected) {
                     game.printPerft(actual);
 
@@ -373,48 +387,27 @@ public class DepthTest {
                         "position fen " + game.asFen() + "\n" +
                         "go perft " + depth + "\n" +
                         "d\n");
-
                 }
 
                 assertThat(perftCount).as("FenString '%s' of depth %d", pr.FenString(), depth).isEqualTo(expected);
             }
-
-            profile = asyncProfiler.dumpFlat(100);
         } finally {
-            asyncProfiler.execute("stop,file=./profile/profile" + methodName + "-" + startTime + ".html");
-            LOGGER.debug(profile);
+            stopProfiler(methodName, startTime);
         }
 
-        endTime = System.nanoTime();
-        long timeDiff = endTime - startTime;
-        if(timeDiff == 0L) timeDiff = 1; // eliminate the divided by 0 error that occasionally pops up below.
-
-        LOGGER.info("profile{}-{}.html: ran for {} ms and reviewed {} nodes.  {} nodes/second",
-            methodName,
-            startTime,
-            TimeUnit.NANOSECONDS.toMillis(timeDiff),
-            perftCount,
-            (perftCount * 1000L) / TimeUnit.NANOSECONDS.toMillis(timeDiff)
-            );
+        logThroughput(methodName, startTime, totalNodes);
     }
 
     private void simplifiedDepthTest(int depth, String fen, long expected) throws IOException {
-        SortedMap<String, Long> actual;
-        String profile = "EMPTY";
         String methodName = "depthOf" + depth;
         long startTime = System.nanoTime();
-        long endTime;
         long perftCount;
 
+        startProfiler();
         try {
-            asyncProfiler.start(Events.CPU, 1_000_000);
-
-            // LOGGER.info("{}: {}", counter++, pr.FenString());
             Game game = new Game(fen);
-            actual = game.perftAtRoot(depth);
-            perftCount = actual.values()
-                .stream()
-                .reduce(0L, Long::sum);
+            SortedMap<String, Long> actual = game.perftAtRoot(depth);
+            perftCount = actual.values().stream().reduce(0L, Long::sum);
 
             if(perftCount != expected) {
                 game.printPerft(actual);
@@ -425,25 +418,13 @@ public class DepthTest {
                         "position fen " + game.asFen() + "\n" +
                         "go perft " + depth + "\n" +
                         "d\n");
-
             }
 
-            profile = asyncProfiler.dumpFlat(100);
+            assertThat(perftCount).as("FenString '%s' of depth %d", fen, depth).isEqualTo(expected);
         } finally {
-            asyncProfiler.execute("stop,file=./profile/profile" + methodName + "-" + startTime + ".html");
-            LOGGER.debug(profile);
+            stopProfiler(methodName, startTime);
         }
 
-        endTime = System.nanoTime();
-        long timeDiff = endTime - startTime;
-        if(timeDiff == 0) timeDiff = 1; // eliminate the divided by 0 error that occasionally pops up below.
-
-        LOGGER.info("profile{}-{}.html: ran for {} ms and reviewed {} nodes.  {} nodes/second",
-            methodName,
-            startTime,
-            TimeUnit.NANOSECONDS.toMillis(timeDiff),
-            perftCount,
-            (perftCount * 1000L) / TimeUnit.NANOSECONDS.toMillis(timeDiff)
-        );
+        logThroughput(methodName, startTime, perftCount);
     }
 }

@@ -214,6 +214,10 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <groups>${test.groups}</groups>
+                    <includes>
+                        <include>**/*Test.java</include>
+                        <include>**/*Benchmark.java</include>
+                    </includes>
                 </configuration>
             </plugin>
 

@@ -69,7 +69,36 @@ public class PerftBenchmark {
                 "  {\"name\": \"perft %s\", \"unit\": \"nodes/sec\", \"value\": %d}", c.name(), nps));
         }
 
+        metrics.add(measureEpdSuite(4));
+
         writeJson(metrics);
+    }
+
+    /** Whole perftsuite.epd (126 positions) at one depth: a broad throughput signal across many position types. */
+    private String measureEpdSuite(int depth) throws IOException {
+        List<String> fens = new ArrayList<>();
+        long expectedNodes = 0;
+        try (var in = PerftBenchmark.class.getClassLoader().getResourceAsStream("perftsuite.epd")) {
+            assertThat(in).as("perftsuite.epd on the test classpath").isNotNull();
+            for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\\R")) {
+                if (line.isBlank()) continue;
+                String[] fields = line.split(";");
+                fens.add(fields[0].strip());
+                expectedNodes += Long.parseLong(fields[depth].strip().split("\\s+")[1]);
+            }
+        }
+
+        long start = System.nanoTime();
+        long nodes = 0;
+        for (String fen : fens) nodes += new Game(fen).perft(depth);
+        long millis = Math.max(1, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+
+        String name = "epd-suite d" + depth;
+        assertThat(nodes).as("perft %s", name).isEqualTo(expectedNodes);
+
+        long nps = nodes * 1000 / millis;
+        logger.atWarn().log(String.format("%-14s %12d %8d %14d", name, nodes, millis, nps));
+        return String.format("  {\"name\": \"perft %s\", \"unit\": \"nodes/sec\", \"value\": %d}", name, nps);
     }
 
     private void writeJson(List<String> metrics) throws IOException {
