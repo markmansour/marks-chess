@@ -219,19 +219,66 @@ public class Board {
     public void setByBoard(Piece piece, int location) {
         assert location >= 0;
 
-        this.boards[piece.getIndex()] |= (1L << location);
+        long bit = 1L << location;
+        // One piece per square: the incremental caches (and clearByBoard) rely on it.
+        assert (occupiedBoard & bit) == 0 : "setByBoard onto occupied square " + location;
+        this.boards[piece.getIndex()] |= bit;
+        setCacheBits(piece.getIndex(), bit);
         zobristHasher.updatePiece(piece, location);
         pieceCache[location] = piece;
-
     }
 
     public void clearByBoard(Piece piece, int boardIndex, int location) {
         if(piece == Piece.EMPTY)
             return;
 
-        this.boards[boardIndex] &= ~(1L << location);
+        long bit = 1L << location;
+        this.boards[boardIndex] &= ~bit;
+        clearCacheBits(boardIndex, bit);
         zobristHasher.updatePiece(piece, location);
         pieceCache[location] = Piece.EMPTY;
+    }
+
+    /*
+     * Keep the aggregate cache boards in step with a single-square change, so update() need not
+     * recompute them from all piece boards. Board indices 0-5 are white (0 is the king), 6-11 black
+     * (6 is the king). EMPTY (12) contributes to no colour cache, matching calculateAllCacheBoards().
+     */
+    private void setCacheBits(int boardIndex, long bit) {
+        occupiedBoard |= bit;
+        if (boardIndex < 6) {
+            whiteBoard |= bit;
+            if (boardIndex != 0) whiteBoardWithoutKing |= bit;
+        } else if (boardIndex < 12) {
+            blackBoard |= bit;
+            if (boardIndex != 6) blackBoardWithoutKing |= bit;
+        }
+    }
+
+    private void clearCacheBits(int boardIndex, long bit) {
+        long keep = ~bit;
+        occupiedBoard &= keep;
+        if (boardIndex < 6) {
+            whiteBoard &= keep;
+            whiteBoardWithoutKing &= keep;
+        } else if (boardIndex < 12) {
+            blackBoard &= keep;
+            blackBoardWithoutKing &= keep;
+        }
+    }
+
+    /** True when the cache boards match a full recomputation from the piece boards. Test support. */
+    boolean cachesConsistent() {
+        // Mirrors calculateAllCacheBoards() exactly.
+        long occupied = 0L, whiteNoKing = 0L, blackNoKing = 0L;
+        for (int i = 0; i < boards.length; i++) occupied |= boards[i];
+        for (int i = 1; i < 6; i++) whiteNoKing |= boards[i];
+        for (int i = 7; i < 12; i++) blackNoKing |= boards[i];
+        return occupied == occupiedBoard
+            && whiteNoKing == whiteBoardWithoutKing
+            && blackNoKing == blackBoardWithoutKing
+            && (whiteNoKing | boards[Piece.WHITE_KING.getIndex()]) == whiteBoard
+            && (blackNoKing | boards[Piece.BLACK_KING.getIndex()]) == blackBoard;
     }
 
     // TODO: This is only used in one place.  Can I remove it?
@@ -243,6 +290,7 @@ public class Board {
                 // clear the bit at the location on all boards
                 // zobristHasher.toggleZorbistMask(bitToClear);
                 boards[i] &= ~bitToClear;
+                clearCacheBits(i, bitToClear);
                 cleared = true;
                 break;
             }
@@ -390,8 +438,6 @@ public class Board {
         if(standardMove) {
             setByBoard(m.getPiece(), m.getTo()); // set
         }
-
-        calculateAllCacheBoards();
 
         if(removedPiece != Piece.EMPTY)
             m.setCapturePiece(removedPiece);

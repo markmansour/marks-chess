@@ -53,7 +53,8 @@ public class DepthTest {
             try(BufferedReader reader = new BufferedReader(new InputStreamReader(contents, UTF_8))) {
                 String text = reader.readLine();
                 while (text != null) {
-                    Pattern p = Pattern.compile("(.+);D1 (\\d+) ;D2 (\\d+) ;D3 (\\d+) ;D4 (\\d+) ;D5 (\\d+) ;D6 (\\d+)");
+                    // D6 is optional: kiwipete (line 2) lists only D1-D5, and a required D6 silently dropped it.
+                    Pattern p = Pattern.compile("(.+);D1 (\\d+) ;D2 (\\d+) ;D3 (\\d+) ;D4 (\\d+) ;D5 (\\d+)(?: ;D6 (\\d+))?\\s*");
                     Matcher m = p.matcher(text);
                     if (m.matches()) {
                         perftRecords.add(
@@ -64,7 +65,7 @@ public class DepthTest {
                                 Integer.parseInt(m.group(4)),
                                 Integer.parseInt(m.group(5)),
                                 Integer.parseInt(m.group(6)),
-                                Integer.parseInt(m.group(7))
+                                m.group(7) == null ? -1 : Integer.parseInt(m.group(7))
                             )
                         );
                     }
@@ -75,6 +76,8 @@ public class DepthTest {
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
+
+        assertThat(perftRecords).as("every perftsuite.epd line parsed").hasSize(126);
 
     }
 

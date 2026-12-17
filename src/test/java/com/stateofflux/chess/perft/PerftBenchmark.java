@@ -46,7 +46,17 @@ public class PerftBenchmark {
 
     @BeforeAll
     public static void quietLogs() {
-        ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).setLevel(Level.WARN);
+        ch.qos.logback.classic.Logger root = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        previousRootLevel = root.getLevel();
+        root.setLevel(Level.WARN);
+    }
+
+    private static Level previousRootLevel;
+
+    @org.junit.jupiter.api.AfterAll
+    public static void restoreLogs() {
+        // Test classes share a JVM; leaving the root at WARN would silence later classes' INFO output.
+        ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).setLevel(previousRootLevel);
     }
 
     @Test public void measureThroughput() throws IOException {

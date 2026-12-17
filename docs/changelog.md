@@ -8,6 +8,18 @@ Search
   counts are reproducible. Only the move actually played is randomised, chosen among equal-scoring
   root moves after the search so it cannot affect the result.
 
+Performance
+* The board keeps its aggregate bitboards (occupied, white, black, and each colour without its
+  king) up to date on every square change instead of recomputing them from all twelve piece boards
+  after every move. Perft throughput rose 9–29% (median of three runs; start position depth 5:
+  5.6M → 7.2M nodes/s). Node counts are unchanged.
+* Added `BoardStateConsistencyTest`, which walks every EPD position to depth 3 and checks after each
+  move and undo that the cached bitboards match a full recomputation and that undo restores the
+  FEN, Zobrist key and piece boards exactly. Extra positions with en passant targets (including
+  pinned en passant) cover captures the EPD roots never start with.
+* `Board.setByBoard` asserts its square is empty, the one-piece-per-square rule the incremental
+  bitboards rely on.
+
 Performance testing
 * Added an A/B benchmark and a deterministic node-count regression gate for hash-move ordering; the
   gate runs in the normal test suite, so every PR is protected.
@@ -16,7 +28,11 @@ Performance testing
 * `mvn test -Dtest.groups=PerformanceTest` now passes on a fresh clone. `DepthTest` creates its
   `profile/` directory, no longer divides by zero on sub-millisecond runs, and reports the total
   node count across all positions (it logged only the last position, understating EPD-suite
-  throughput about 100-fold). `simplifiedDepthTest` now asserts its perft count.
+  throughput about 50-fold). `simplifiedDepthTest` now asserts its perft count.
+* `DepthTest` covers all 126 EPD positions. Its parser required a `D6` count, so it silently
+  skipped kiwipete, which lists only D1–D5. It now asserts every line parses.
+* The benchmarks restore the root log level when they finish, so they no longer silence later test
+  classes in the same JVM.
 * async-profiler in `DepthTest` is opt-in with `-Dprofile=true`, so ordinary runs are not sampled.
 * Surefire picks up `*Benchmark` classes, so the performance group runs `PerftBenchmark` and
   `HashMoveOrderingBenchmark` without naming them.
