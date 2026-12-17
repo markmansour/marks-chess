@@ -824,6 +824,19 @@ public class Board {
         return (kingCaptures(location) & getKings(color)) != 0;
     }
 
+    /*
+     * Pieces of the given colour that attack a square, with sliders blocked by the given occupancy
+     * (which may differ from the board's, e.g. with the moving king lifted off).
+     */
+    public long attackersTo(int location, PlayerColor color, long occupancy) {
+        long queens = getQueens(color);
+        return (StraightLineMoves.getRookAttacks(location, occupancy) & (getRooks(color) | queens))
+            | (StraightLineMoves.getBishopAttacks(location, occupancy) & (getBishops(color) | queens))
+            | (pawnCaptures(color.otherColor(), location) & getPawns(color))
+            | (knightCaptures(location) & getKnights(color))
+            | (kingCaptures(location) & getKings(color));
+    }
+
 
     public void pawnMoves(MoveList<Move> playerMoves, PlayerColor activePlayerColor) {
         if(activePlayerColor == PlayerColor.WHITE) {

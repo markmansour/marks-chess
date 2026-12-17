@@ -2,6 +2,7 @@ package com.stateofflux.chess.model;
 
 import java.lang.invoke.MethodHandles;
 import java.util.*;
+import java.util.function.Predicate;
 
 import com.stateofflux.chess.model.pieces.*;
 import com.stateofflux.chess.model.player.Player;
@@ -43,7 +44,6 @@ public class Game {
     private int[] historyFullmove = new int[64];
     private long[] historyHash = new long[64];
     private boolean[] historyCheck = new boolean[64];
-    private final List<Move> toRemove = new ArrayList<>(64);
 
     // --------------------------- Constructors ---------------------------
 
@@ -260,7 +260,7 @@ public class Game {
         if (depth > 0)
             return playerMoves;
 
-        cleanUpMoves(playerMoves);
+        cleanUpMoves(playerMoves, playerColor);
 
         return playerMoves;
     }
@@ -282,27 +282,98 @@ public class Game {
         return playerMoves;
     }
 
-    private void cleanUpMoves(MoveList<Move> playerMoves) {
-        // if in check, make sure any move takes the player out of check.
-        toRemove.clear();
+    /*
+     * Removes pseudo-legal moves that leave the mover's king attacked, keeping the list order.
+     *
+     * Most moves are decided from check and pin masks without touching the board. Castling, en passant
+     * captures and double pushes that set an en passant target are still made and undone: they are rare,
+     * and making them writes back into the Move (en passant target), which callers rely on. Fast-path
+     * captures get the capture piece that making the move would have recorded, because move ordering and
+     * the transposition table read it before the move is played.
+     */
+    private void cleanUpMoves(MoveList<Move> playerMoves, PlayerColor us) {
+        List<Move> moves = playerMoves.delegate;
+        PlayerColor them = us.otherColor();
+        long kings = board.getKings(us);
 
-        for (var move : playerMoves) {
-            // can't use castling to get out of check
-            if(isChecked() && move.isCastling()) {
-                toRemove.add(move);
-                continue;
-            }
-
-            move(move);
-
-            // is the other play in check?
-            if(isPlayerInCheck(getActivePlayerColor().otherColor()))  // move() changes the color of the player, so check to see if the previous move was valid
-                toRemove.add(move);
-
-            undo();
+        if (Long.bitCount(kings) != 1) {  // test positions only; keep the exhaustive check
+            retainIf(moves, this::isLegalByMakeUnmake);
+            return;
         }
 
-        playerMoves.removeAll(toRemove);
+        int king = Long.numberOfTrailingZeros(kings);
+        long occupied = board.getOccupied();
+        long checkers = board.attackersTo(king, them, occupied);
+        long checkMask = checkers == 0 ? ~0L
+            : Long.bitCount(checkers) > 1 ? 0L
+            : checkers | Lines.BETWEEN[king][Long.numberOfTrailingZeros(checkers)];
+        long pinned = pinnedPieces(king, us, them, occupied);
+
+        retainIf(moves, move -> isLegal(move, king, checkMask, pinned, occupied, them));
+    }
+
+    private boolean isLegal(Move move, int king, long checkMask, long pinned, long occupied, PlayerColor them) {
+        if (move.isCastling() || move.isEnPassant() || move.isEnPassantCapture(board.getEnPassantTarget()))
+            return isLegalByMakeUnmake(move);
+
+        int from = move.getFrom();
+        int to = move.getTo();
+        long toBit = 1L << to;
+
+        if (move.isCapture()) {
+            Piece captured = board.get(to);
+            if (captured != Piece.EMPTY) move.setCapturePiece(captured);
+        }
+
+        if (from == king)
+            return board.attackersTo(to, them, occupied ^ (1L << king)) == 0;
+
+        if ((toBit & checkMask) == 0)
+            return false;
+
+        return (pinned & (1L << from)) == 0 || (Lines.LINE[king][from] & toBit) != 0;
+    }
+
+    // Own pieces that are the only piece between the king and an enemy slider on its line.
+    private long pinnedPieces(int king, PlayerColor us, PlayerColor them, long occupied) {
+        long queens = board.getQueens(them);
+        long snipers = (StraightLineMoves.getRookAttacks(king, 0L) & (board.getRooks(them) | queens))
+            | (StraightLineMoves.getBishopAttacks(king, 0L) & (board.getBishops(them) | queens));
+        long ours = us.isWhite() ? board.getWhite() : board.getBlack();
+        long pinned = 0L;
+
+        while (snipers != 0) {
+            int sniper = Long.numberOfTrailingZeros(snipers);
+            snipers &= snipers - 1;
+            long between = Lines.BETWEEN[king][sniper] & occupied;
+            if (between != 0 && (between & (between - 1)) == 0 && (between & ours) != 0)
+                pinned |= between;
+        }
+
+        return pinned;
+    }
+
+    // The pre-T3 rule: castling never escapes check; otherwise make the move and test the mover's king.
+    // Like the pre-T3 filter, it assumes the moves belong to the active player (isChecked() and move()
+    // read the active colour); generateMoves() is the only caller of generateMovesFor().
+    private boolean isLegalByMakeUnmake(Move move) {
+        if (isChecked() && move.isCastling())
+            return false;
+
+        move(move);
+        boolean legal = !isPlayerInCheck(getActivePlayerColor().otherColor());
+        undo();
+
+        return legal;
+    }
+
+    private static void retainIf(List<Move> moves, Predicate<Move> keep) {
+        int kept = 0;
+        for (int i = 0, n = moves.size(); i < n; i++) {
+            Move move = moves.get(i);
+            if (keep.test(move)) moves.set(kept++, move);
+        }
+        moves.subList(kept, moves.size()).clear();
     }
 
     /*

@@ -1,6 +1,6 @@
 # Perf plan: harness fixes, incremental caches, make/unmake
 
-Branch: `perf/make-unmake`. Scope: steps 0–2 of the profiling plan (2026-12-17).
+Branch: `perf/make-unmake`. Scope: steps 0–3 of the profiling plan (2026-12-17).
 
 ## Baseline (before any change)
 
@@ -63,16 +63,54 @@ Done when: invariants hold; `calculateOccupied` disappears from the profile.
 Done when: invariants hold; `move()` allocates nothing but its history slot growth; profile shows no `long[]`/`Piece[]`
 allocation from `Game.move`.
 
+### T3 — Legal move filtering with check and pin masks
+`Game.cleanUpMoves` makes and undoes every pseudo-legal move to test legality (the top CPU cost after T2). Replace
+it with a filter that decides most moves from bitboards, keeping the pseudo-legal generator untouched so move order
+cannot change.
+
+Per position, once:
+- `king` = the mover's king square. If the mover has more than one king (test positions), use the old make/undo
+  path for every move. (A mover with no king already fails in `pseudoLegalMoves`; unchanged.) The `depth > 0`
+  pseudo-legal early return in `generateMovesFor` is unchanged.
+- `checkers` = enemy pieces attacking `king` (new `Board.attackersTo(square, byColour, occupancy)` built from magic
+  attacks, pawn, knight and king tables).
+- `pinned` = own pieces that are the only piece between `king` and an enemy slider on an empty-board ray
+  (new static `BETWEEN[64][64]` and `LINE[64][64]` tables).
+
+Per move, in list order:
+- Castling: keep today's rule (remove if in check), otherwise make/undo as today.
+- En passant captures (`isEnPassantCapture`) and double pushes that set an en passant target (`isEnPassant`):
+  make/undo as today. Making these moves runs `removeEnPassantIfAttackingPieceIsPinned`, which can clear the move's
+  en passant target; the fallback keeps that mutation identical.
+- King moves: legal iff `attackersTo(to, enemy, occupied ^ kingBit) == 0`. A captured piece on `to` cannot shield
+  `to` (rays start there), so it need not be lifted; a regression position (Kxe2 with a rook behind the knight)
+  covers this. (Codex flagged it; checked and rejected.)
+- Everything else: illegal in double check; in single check `to` must be in `checkers | BETWEEN[king][checker]`; a
+  pinned piece must stay on `LINE[king][from]`.
+- Fast-path captures get `setCapturePiece(board.get(to))`, the value `Board.update` writes when the move is made.
+  MVV-LVA ordering and the TT's `Move.toLong` read it before the move is played, so it must match.
+
+`MoveList` filtering compacts in place (order preserved) instead of `removeAll(toRemove)`, which was O(n·m).
+
+Verification, in addition to the invariants:
+- New `LegalMoveFilterTest` (UnitTest): for every EPD position walked to depth 3, plus en passant, pin and check
+  positions, the filtered list equals a reference make/undo filter move-for-move, in order, by `equalsFullObject`
+  (covers capture piece and en passant mutations).
+- Mutation checks: disable the pin rule, the check-block rule and the king-occupancy rule in turn; each must fail
+  the new test.
+
+Done when: invariants hold; `cleanUpMoves` drops out of the top of the profile.
+
 ## Results
 
 Medians of three `PerftBenchmark` runs (nodes/s); `DepthTest` EPD d5 wall time.
 
-| | Baseline | T1 | T2 |
-|---|---|---|---|
-| startpos d5 | 5.57M | 7.20M | 9.97M (1.79×) |
-| kiwipete d4 | 6.90M | 8.25M | 9.44M (1.37×) |
-| EPD suite d4 | 7.30M | 7.98M | 9.46M (1.30×) |
-| DepthTest EPD d5 (126 positions) | — | 63 s | 37 s |
+| | Baseline | T1 | T2 | T3 |
+|---|---|---|---|---|
+| startpos d5 | 5.57M | 7.20M | 9.97M (1.79×) | 17.07M (3.06×) |
+| kiwipete d4 | 6.90M | 8.25M | 9.44M (1.37×) | 19.09M (2.77×) |
+| EPD suite d4 | 7.30M | 7.98M | 9.46M (1.30×) | 24.90M (3.41×) |
+| DepthTest EPD d5 (126 positions) | — | 63 s | 37 s | 11.5 s |
 
 Allocation per EPD d4 pass: 9.7 GB → 1.4 GB. Remaining allocation is `Move` objects and move-list arrays (step 4 of
 the wider plan); remaining CPU is dominated by legality checking via make/undo in `cleanUpMoves` (step 3).

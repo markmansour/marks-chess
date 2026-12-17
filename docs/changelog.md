@@ -29,6 +29,19 @@ Performance
   history grows and unwinds exactly.
 * `Board.setByBoard` asserts its square is empty, the one-piece-per-square rule the incremental
   bitboards rely on.
+* Legal move generation no longer makes and undoes every pseudo-legal move to test it. It computes
+  the checking pieces and pinned pieces once per position, then decides each move from bitboards:
+  king moves by testing the destination with the king lifted off, other moves against the check
+  and pin masks. Castling, en passant captures and en-passant-creating double pushes still use
+  make/undo (making them can clear the move's en passant target). Fast-path captures record their
+  captured piece, as making the move did, so move ordering is unchanged. Perft throughput rose a
+  further 1.7–2.6× (start position depth 5: 10.0M → 17.1M nodes/s; EPD suite depth 4: 9.5M →
+  24.9M; 3.1–3.4× the original). The full EPD suite at depth 5 runs in 11.5 s, down from 37 s.
+  Node counts and move order are unchanged.
+* Added `LegalMoveFilterTest`, which checks the new filter against the old make/undo filter move
+  for move, in order and field by field, across every EPD position to depth 3 and pin, check and
+  en passant positions to depth 4, and `LinesTest`, which checks the between-square and line tables
+  for every square pair against step-by-step geometry.
 
 Performance testing
 * Added an A/B benchmark and a deterministic node-count regression gate for hash-move ordering; the
