@@ -53,7 +53,7 @@ jobs:
     # Must match the project's compiler release so the Maven build below succeeds.
     - uses: actions/setup-java@v6
       with:
-        java-version: '25'
+        java-version: '27'
         distribution: 'corretto'
         cache: maven
 
@@ -68,7 +68,7 @@ jobs:
         # For more details on CodeQL's query packs, refer to: https://docs.github.com/en/code-security/code-scanning/automatically-scanning-your-code-for-vulnerabilities-and-errors/configuring-code-scanning#using-queries-in-ql-packs
         # queries: security-extended,security-and-quality
 
-    # Build explicitly instead of CodeQL autobuild: autobuild does not pick the project's JDK 25,
+    # Build explicitly instead of CodeQL autobuild: autobuild does not pick the project's JDK 27,
     # so it fails to compile. Tests are skipped; CodeQL only needs the sources compiled.
     - name: Build
       run: mvn -B --no-transfer-progress clean compile --file pom.xml

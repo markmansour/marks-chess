@@ -15,7 +15,7 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.release>25</maven.compiler.release>
+        <maven.compiler.release>27</maven.compiler.release>
         <!-- Which JUnit tag(s) to run. Default to the fast unit tests; override on the command line,
              e.g. mvn test -Dtest.groups=PerformanceTest -->
         <test.groups>UnitTest</test.groups>

@@ -24,8 +24,7 @@ The default `mvn test` runs only `@Tag("UnitTest")`. Override the group to run p
 mvn test -Dtest.groups=PerformanceTest -Djacoco.skip=true
 ```
 
-(`-Djacoco.skip=true` avoids a JaCoCo instrumentation failure under newer JDKs;
-CI runs on JDK 17 where it is not needed.)
+(`-Djacoco.skip=true` keeps JaCoCo's coverage instrumentation out of the timed runs.)
 
 ### Deterministic gates (run on every PR)
 

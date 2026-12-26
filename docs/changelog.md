@@ -8,6 +8,12 @@ Search
   counts are reproducible. Only the move actually played is randomised, chosen among equal-scoring
   root moves after the search so it cannot affect the result.
 
+Build & CI
+* Upgraded the language target to Java 27 (from 25). CI (build, perf and CodeQL workflows) runs on
+  Amazon Corretto 27. Building now needs JDK 27 or later.
+* `docs/performance-testing.md` no longer claims CI runs on JDK 17 or that JaCoCo fails on newer
+  JDKs; `-Djacoco.skip=true` only keeps coverage instrumentation out of timed runs.
+
 Performance testing
 * Added an A/B benchmark and a deterministic node-count regression gate for hash-move ordering; the
   gate runs in the normal test suite, so every PR is protected.
