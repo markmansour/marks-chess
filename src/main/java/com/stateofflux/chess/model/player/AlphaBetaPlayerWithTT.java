@@ -238,6 +238,16 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     public int alphaBeta(Game game, int depth, int alpha, int beta, int ply, List<Move> principalVariation) {
         int alphaOrig = alpha;
 
+        // Repetition or the 50-move rule: a draw. Not at the root, which must return a move. Checked
+        // before the TT, whose entries don't know the path that reached this position.
+        if (ply > 0 && game.isDrawForSearch()) {
+            principalVariation.clear();
+            // Checkmate on the 100th halfmove beats the 50-move rule. (A repeated position can't be mate.)
+            if (game.isChecked() && game.getHalfMoveClock() >= 100 && game.generateMoves().isEmpty())
+                return -(Evaluator.MATE_VALUE - ply);
+            return 0;
+        }
+
         // ply is the distance from the root of this search. It is used for mate-distance bookkeeping
         // in the transposition table and for terminal mate scoring; using the absolute game clock
         // here would bake the game's move number into stored mate scores and corrupt them.

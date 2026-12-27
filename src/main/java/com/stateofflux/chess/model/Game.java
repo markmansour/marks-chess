@@ -808,6 +808,24 @@ public class Game {
         return false;
     }
 
+    /**
+     * Draw test for the search: the 50-move rule, or the current position already occurred (with the
+     * same side to move) since the last capture or pawn move. One earlier occurrence is enough inside
+     * a search: if a position can repeat once, either side can repeat it again.
+     */
+    public boolean isDrawForSearch() {
+        if (movesWithoutCaptureOrPawnMove >= 100)
+            return true;
+        long key = getZobristKey();
+        // historyHash[x] is the position before move x, i.e. (historySize - x) plies ago. Positions older
+        // than the halfmove clock are separated from this one by an irreversible move.
+        int oldest = Math.max(0, historySize - movesWithoutCaptureOrPawnMove);
+        for (int x = historySize - 4; x >= oldest; x -= 2)
+            if (historyHash[x] == key)
+                return true;
+        return false;
+    }
+
     public boolean isOver() {
         return isCheckmated() || hasResigned() || isStalemate() || hasInsufficientMaterials() || exceededMoves() || isRepetition() || isSpinning();
     }

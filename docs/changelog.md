@@ -13,9 +13,17 @@ Search
   legal evasion is searched and no evasions is mate (this subsumes the horizon-mate fix above).
   Stalemate is detected when moves are generated, but not after a stand-pat cutoff. Quiescence
   does not use the transposition table and its moves are not part of the PV. Capped at 128 plies.
+* The search scores repetitions and the 50-move rule as draws (`Game.isDrawForSearch`). A position
+  that already occurred with the same side to move, since the last capture or pawn move, scores 0
+  at any main-search node below the root (quiescence plays only captures and promotions, which
+  can't repeat a position). Checkmate on the 100th halfmove still scores as mate. The search used
+  to ignore both rules, so it could shuffle a won position into a repetition, and never steered a
+  lost one toward a draw. Draw nodes aren't stored in the transposition table, but their ancestors
+  are, so a stored score can depend on the path; most engines accept this.
 * Elo at 10+0.1 (3,600-game round robin on AWS, anchored to Stockfish 19 at UCI_Elo 1320):
   search-quality 1554, + horizon-mate fix 1536, + quiescence 1781 (each +/- 12). Quiescence is worth
   about +227 over search-quality; the horizon-mate fix alone is within noise (-18 +/- 16).
+  Repetition and 50-move draws are not yet measured.
 * After a timeout, partial scores are no longer written to the transposition table.
 * Node counts now include quiescence nodes; `perf-results/baseline.csv` is re-recorded (kiwipete
   depth 5: 72,596 -> 693,682 nodes; startpos: 33,930 -> 15,666).
