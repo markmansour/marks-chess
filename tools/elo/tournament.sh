@@ -4,7 +4,7 @@
 #
 #   ENGINES_DIR  engines built by build-engines.sh  (default $ELO_HOME/engines)
 #   BOOK         PGN opening book                    (default $ELO_HOME/books/8moves_v3.pgn)
-#   TC           cutechess time control              (default 10+0.1; avoid 40/N, see docs)
+#   TC           cutechess time control              (default 10+0.1; see docs before using 40/N)
 #   ROUNDS       rounds per pairing, 2 games each    (default 56)
 #   CONCURRENCY  games at once                       (default 2; ~7 on a 16-core instance)
 #   ANCHOR_ELO   Stockfish UCI_Elo                   (default 1320, Stockfish's minimum; "none" for no anchor)

@@ -1,6 +1,8 @@
 package com.stateofflux.chess;
 
 import com.stateofflux.chess.model.PlayerColor;
+import com.stateofflux.chess.model.player.AlphaBetaPlayerWithTT;
+import com.stateofflux.chess.model.FenString;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -90,4 +92,65 @@ class AppTest {
     }
 
 
+
+    private App ttApp() throws Exception {
+        AppArgs aa = new AppArgs();
+        aa.whiteStrategy = "AlphaBetaPlayerWithTT";
+        aa.blackStrategy = "AlphaBetaPlayerWithTT";
+        return new App(aa);
+    }
+
+    private String run(App app, String commands) {
+        System.setIn(new ByteArrayInputStream((commands + "quit\n").getBytes()));
+        app.uciLoop();
+        return new String(((ByteArrayOutputStream) baos).toByteArray());
+    }
+
+    @Test public void consecutivePositionResetsDoNotReallocateTheTranspositionTable() throws Exception {
+        App app = ttApp();
+        var white = (AlphaBetaPlayerWithTT) app.getWhitePlayer();
+        var black = (AlphaBetaPlayerWithTT) app.getBlackPlayer();
+        app.resetGame(FenString.INITIAL_BOARD);
+        var w = white.getTranspositionTable();
+        var b = black.getTranspositionTable();
+        app.resetGame(FenString.INITIAL_BOARD);
+        app.resetGame(FenString.INITIAL_BOARD);
+        assertThat(white.getTranspositionTable()).isSameAs(w);
+        assertThat(black.getTranspositionTable()).isSameAs(b);
+    }
+
+    @Test public void goFormsDoNotCrash() throws Exception {
+        App app = ttApp();
+        String out = run(app, "uci\nposition startpos\ngo\ngo infinite\ngo depth 3\ngo movetime 100\n"
+            + "go wtime 1000 btime 1000\ngo wtime 5000 winc 100 movestogo 1\n");
+        assertThat(out.split("bestmove", -1).length - 1).isGreaterThanOrEqualTo(6);
+        assertThat(app.getWhitePlayer().getSearchDepth()).isEqualTo(2);   // depth override restored
+    }
+
+    @Test public void uciAdvertisesHashAndMoveOverhead() throws Exception {
+        String out = run(ttApp(), "uci\n");
+        assertThat(out).contains("option name Hash type spin default 16 min 1 max 256");
+        assertThat(out).contains("option name Move Overhead type spin default 30 min 0 max 5000");
+    }
+
+    @Test public void hashOptionRoundsDownToPowerOfTwoAndClamps() {
+        assertThat(App.normalizeHashMb(100)).isEqualTo(64);
+        assertThat(App.normalizeHashMb(0)).isEqualTo(1);
+        assertThat(App.normalizeHashMb(100000)).isEqualTo(256);
+        assertThat(App.normalizeHashMb(16)).isEqualTo(16);
+    }
+
+    @Test public void setoptionHashResizesOnceAndMoveOverheadParses() throws Exception {
+        App app = ttApp();
+        var white = (AlphaBetaPlayerWithTT) app.getWhitePlayer();
+        run(app, "setoption name Move Overhead value 50\nsetoption name Hash value 100\nposition startpos\n");
+        assertThat(white.getTtHashSize()).isEqualTo(64 * 1024 * 1024 / 8);
+    }
+
+    @Test public void setoptionHashAppliesWithoutAnotherPosition() throws Exception {
+        App app = ttApp();
+        var black = (AlphaBetaPlayerWithTT) app.getBlackPlayer();
+        run(app, "position startpos\nsetoption name Hash value 32\n");
+        assertThat(black.getTtHashSize()).isEqualTo(32 * 1024 * 1024 / 8);
+    }
 }

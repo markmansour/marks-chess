@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 
 import static com.stateofflux.chess.App.uci_logger;
@@ -31,16 +32,27 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     private List<Move> principalVariation = new ArrayList<>();
     private List<Move> rootBestMoves = new ArrayList<>();   // equal-scoring root moves of the current search
     private boolean hashMoveOrdering = true;
+    private boolean noDeadline;
+    private int hashSizeInMb = TranspositionTable.DEFAULT_HASH_SIZE_IN_MB;
+    private int timeCheckCounter;
+
+    /** Nodes between clock reads. Must be a power of two. */
+    static final int TIME_CHECK_INTERVAL = 256;
 
     public AlphaBetaPlayerWithTT(PlayerColor color, Evaluator evaluator) {
         this(color, evaluator, DEFAULT_TIME_ALLOCATION);
     }
 
     public AlphaBetaPlayerWithTT(PlayerColor color, Evaluator evaluator, long timeAllocatedForPlayer) {
+        this(color, evaluator, timeAllocatedForPlayer, System::nanoTime);
+    }
+
+    /** @param clock monotonic nanosecond source; tests inject their own. */
+    public AlphaBetaPlayerWithTT(PlayerColor color, Evaluator evaluator, long timeAllocatedForPlayer, LongSupplier clock) {
         super(color, evaluator);
         tt = new TranspositionTable();
         tableHits = 0;
-        timer = Timer.create(timeAllocatedForPlayer);
+        timer = Timer.create(timeAllocatedForPlayer, clock);
         timedOut = false;
     }
 
@@ -56,10 +68,18 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     @Override
     public void setIncrement(long increment) {
         this.increment = increment;
+        this.noDeadline = false;
     }
 
-    // in Nanos.
+    @Override
+    public void setNoDeadline() {
+        this.noDeadline = true;
+    }
+
+    // in Nanos.  An unset increment (0) falls back to the default allocation for non-UCI callers.
     public long getIncrement() {
+        if (noDeadline)
+            return Timer.NO_DEADLINE;
         return (this.increment == 0) ? DEFAULT_INCREMENT_ALLOCATION : this.increment;
     }
 
@@ -73,8 +93,18 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     @Override
     public Move getNextMove(Game game) {
         reset();
-        timer.startIncrementCountdown(getIncrement());
+        timeCheckCounter = 0;
         timedOut = false;
+
+        // A single legal move needs no search.
+        MoveList<Move> rootMoves = game.generateMoves();
+        if (rootMoves.size() == 1) {
+            Move only = rootMoves.get(0);
+            principalVariation = new ArrayList<>(List.of(only));
+            return only;
+        }
+
+        timer.startIncrementCountdown(getIncrement());
         int maxDepth = getSearchDepth();
         List<Move> bestVariation = new ArrayList<>();
         List<Move> chosenRootMoves = new ArrayList<>();
@@ -83,7 +113,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         if(xml.isDebugEnabled() && MDC.getCopyOfContextMap() != null && !MDC.getCopyOfContextMap().containsKey("ply"))
             MDC.put("ply", String.format("%03d", game.getClock()));
 
-        uci_logger.atDebug().log("info string depth set to {}; increment set to {}ms", maxDepth, TimeUnit.NANOSECONDS.toMillis(getIncrement()));
+        uci_logger.atDebug().log("info string depth set to {}; increment set to {}ms", maxDepth, getIncrement() == Timer.NO_DEADLINE ? -1 : TimeUnit.NANOSECONDS.toMillis(getIncrement()));
 
         logger.atDebug().log("starting iterative deepening with fen: \"{}\"", game.asFen());
 
@@ -300,9 +330,9 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             lastMove = move;
             nodesVisited++;
 
-            // are we out of time?  Every 4096 nodes, check to see if we're out of time.
-            // Using bit manipulation to check for modulo (numerator & (denominator - 1)) == 0.
-            if ((nodesVisited & 4095) == 0 && moves.size() != 1 && timer.incrementIsUsed()) {
+            // are we out of time?  Every TIME_CHECK_INTERVAL nodes, read the clock.  A dedicated counter
+            // (not nodesVisited) so the check cannot be skipped.
+            if ((++timeCheckCounter & (TIME_CHECK_INTERVAL - 1)) == 0 && !timedOut && timer.incrementIsUsed()) {
                 logger.atDebug().log("timing out after {}ms (allocation of {}ms)",
                     TimeUnit.NANOSECONDS.toMillis(timer.incrementTimeUsed()),
                     TimeUnit.NANOSECONDS.toMillis(timer.getIncrementAllocation()));
@@ -396,6 +426,11 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         return tableHits;
     }
 
+    /** The live transposition table; exposed so tests can check it is not reallocated. */
+    public TranspositionTable getTranspositionTable() {
+        return tt;
+    }
+
     public int getTtEntries() {
         return tt.getActiveEntries();
     }
@@ -406,8 +441,11 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
 
     @Override
     public void setHashInMb(int hashSize) {
+        if (hashSize == hashSizeInMb)
+            return;   // same size: keep the existing table (reset() clears it)
         logger.atDebug().log("resizing hash to {} mb", hashSize);
         tt = new TranspositionTable(hashSize);
+        hashSizeInMb = hashSize;
     }
 }
 

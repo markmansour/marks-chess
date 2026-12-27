@@ -4,7 +4,6 @@ import com.beust.jcommander.JCommander;
 import com.beust.jcommander.ParameterException;
 import com.stateofflux.chess.model.*;
 import com.stateofflux.chess.model.player.*;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -12,8 +11,6 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Scanner;
 import java.util.SortedMap;
 import java.util.concurrent.TimeUnit;
@@ -27,6 +24,9 @@ public class App
     private final Player whitePlayer;
     private final Player blackPlayer;
     private int hashSize = TranspositionTable.DEFAULT_HASH_SIZE_IN_MB;
+    private long moveOverheadMs = TimeManager.DEFAULT_MOVE_OVERHEAD_MS;
+    static final int MIN_HASH_MB = 1;
+    static final int MAX_HASH_MB = 256;
 
     /*
      * To run this from the command line:
@@ -118,19 +118,12 @@ public class App
                     uci_logger.atInfo().log("id name Mark's Chess Engine");
                     uci_logger.atInfo().log("id author Mark Mansour");
 
-                    // e.g. option name Hash type spin default 64 min 1 max 65536
-                    uci_logger.atInfo().log("option name Hash type spin default " + TranspositionTable.DEFAULT_HASH_SIZE_IN_MB + " min 1 max " + getFreeMemoryInMB());
-//                     System.out.println("option name <OPTION-NAME> value");
+                    uci_logger.atInfo().log("option name Hash type spin default " + TranspositionTable.DEFAULT_HASH_SIZE_IN_MB + " min " + MIN_HASH_MB + " max " + MAX_HASH_MB);
+                    uci_logger.atInfo().log("option name Move Overhead type spin default " + TimeManager.DEFAULT_MOVE_OVERHEAD_MS + " min 0 max 5000");
                     uci_logger.atInfo().log("uciok");
                 }
                 case "isready" -> uci_logger.atInfo().log("readyok");
-                case "setoption" -> {
-                    // e.g. setoption name Hash value 64
-                    if(lineParts[2].equals("Hash")) {
-                        hashSize = Integer.parseInt(lineParts[4]);
-                        logger.atDebug().log("set hash size to {}", hashSize);
-                    }
-                }
+                case "setoption" -> setOption(lineParts);
                 case "register" -> uci_logger.atInfo().log("later");
                 case "go" -> {
                     if(game == null) {
@@ -140,34 +133,35 @@ public class App
                     if(lineParts.length == 3 && lineParts[1].equals("perft")) {
                         perft(lineParts, game);
                     } else {
-                        logger.atInfo().log("parsing the go command");
-                        // go wtime 19653 btime 20000 movestogo 40
-                        Map<String, String> params = new HashMap<>();
-                        for(int i = 1; i < lineParts.length; i += 2)
-                            params.put(lineParts[i], lineParts[i+1]);
+                        // Note: `stop` is not supported. The search runs on the input thread, so it
+                        // cannot read a stop command until the search returns.  Searches therefore always
+                        // end by their own deadline or depth cap; `go infinite` runs to the depth cap and
+                        // overrides any clock or movetime sent with it.
+                        GoParams go = GoParams.parse(lineParts);
+                        boolean white = game.getActivePlayerColor().isWhite();
+                        Player p = white ? whitePlayer : blackPlayer;
 
-                        Player p = game.getActivePlayerColor().isWhite() ? whitePlayer : blackPlayer;
-
-                        // wtime & btime
-                        String timeString = game.getActivePlayerColor().isWhite() ? params.get("wtime") : params.get("btime");
-                        logger.atDebug().log("timeString : " + timeString);
-
-                        if(!timeString.isBlank()) {
-                            long remainingTimeInMillis = Integer.parseInt(timeString);
-                            int movesToGo = 50;  // assume there are 50 moves left
-                            if(params.containsKey("movestogo")) {
-                                movesToGo = Integer.parseInt(params.get("movestogo"));
-                            }
-                            long incrementInNanos = TimeUnit.MILLISECONDS.toNanos(remainingTimeInMillis / movesToGo);
-                            incrementInNanos = (long) (incrementInNanos * 0.9);  // leave 10% of the time for overruns.
-                            p.setIncrement(incrementInNanos);
-                            logger.atDebug().log("set increment for {} to {}ms", game.getActivePlayerColor(), TimeUnit.NANOSECONDS.toMillis(incrementInNanos));
+                        Long remaining = go.timeFor(white);
+                        if (!go.infinite() && (go.movetime() != null || remaining != null)) {
+                            long ms = TimeManager.allocateMs(
+                                remaining == null ? 0 : remaining, go.incrementFor(white),
+                                go.movesToGo(), go.movetime(), moveOverheadMs);
+                            // 0 ms becomes 1 ns: setIncrement(0) means "use the 5 s default"; 1 ns times out at the first clock check.
+                            p.setIncrement(Math.max(1L, TimeUnit.MILLISECONDS.toNanos(ms)));
+                            logger.atDebug().log("time allocated for {}: {}ms", game.getActivePlayerColor(), ms);
+                        } else {
+                            p.setNoDeadline();
                         }
 
-                        // movestogo - noop
-
-                        Move m = p.getNextMove(game);
-                        uci_logger.atInfo().log("bestmove " + m.toLongSan());
+                        int configuredDepth = p.getSearchDepth();
+                        if (go.depth() != null && go.depth() > 0)
+                            p.setSearchDepth(go.depth());
+                        try {
+                            Move m = p.getNextMove(game);
+                            uci_logger.atInfo().log("bestmove " + m.toLongSan());
+                        } finally {
+                            p.setSearchDepth(configuredDepth);
+                        }
                     }
                 }
                 case "ucinewgame" -> {
@@ -239,7 +233,7 @@ public class App
         return resetGame(FenString.INITIAL_BOARD);
     }
 
-    private Game resetGame(String fen) {
+    Game resetGame(String fen) {
         Game game = new Game(fen);
         logger.atDebug().log("fresh game object");
         whitePlayer.reset();
@@ -249,10 +243,36 @@ public class App
         return game;
     }
 
-    @SuppressFBWarnings("DM_GC")
-    private int getFreeMemoryInMB() {
-        Runtime rt = Runtime.getRuntime();
-        rt.gc();
-        return Math.toIntExact(rt.freeMemory() >> 20L);   // divide 1024 (10) * 1024 (10)
+    private void setOption(String[] parts) {
+        // setoption name <id, may contain spaces> [value <x>]
+        int nameIdx = -1, valueIdx = parts.length;
+        for (int i = 1; i < parts.length; i++) {
+            if (nameIdx < 0 && parts[i].equals("name")) nameIdx = i;
+            else if (nameIdx >= 0 && parts[i].equals("value")) { valueIdx = i; break; }
+        }
+        if (nameIdx < 0 || valueIdx >= parts.length - 1)
+            return;
+        String name = String.join(" ", java.util.Arrays.copyOfRange(parts, nameIdx + 1, valueIdx));
+        String value = parts[valueIdx + 1];
+
+        try {
+            if (name.equalsIgnoreCase("Hash")) {
+                hashSize = normalizeHashMb(Long.parseLong(value));
+                whitePlayer.setHashInMb(hashSize);   // apply now: a GUI may send go without another position
+                blackPlayer.setHashInMb(hashSize);
+                logger.atDebug().log("set hash size to {}", hashSize);
+            } else if (name.equalsIgnoreCase("Move Overhead")) {
+                moveOverheadMs = Math.max(0, Math.min(5000, Long.parseLong(value)));
+                logger.atDebug().log("set move overhead to {}ms", moveOverheadMs);
+            }
+        } catch (NumberFormatException e) {
+            logger.atWarn().log("ignoring bad value in: {}", String.join(" ", parts));
+        }
+    }
+
+    /** Round down to a power of two and clamp to [MIN_HASH_MB, MAX_HASH_MB]. */
+    static int normalizeHashMb(long mb) {
+        long clamped = Math.max(MIN_HASH_MB, Math.min(MAX_HASH_MB, mb));
+        return (int) Long.highestOneBit(clamped);
     }
 }

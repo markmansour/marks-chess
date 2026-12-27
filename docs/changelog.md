@@ -3,6 +3,30 @@
 
 ## Unreleased
 
+Time management
+* A new `TimeManager` budgets each move as `remaining / movestogo (default 30) + 3/4 increment`,
+  capped at half the remaining time, minus a safety overhead. The old code assumed 50 moves to go,
+  ignored `winc`/`binc`, and planned to spend 90% of the clock when `movestogo` was 1. In 1,800
+  games each at 10+0.1 and 40/10 (cutechess, `timemargin=200`) the new build lost none on time and
+  had no disconnects; T3 had lost about 1% on time and up to 13% to disconnects at 10+0.1.
+* The search reads the clock every 256 nodes using its own counter, instead of every 4096 nodes of
+  `nodesVisited`, and no longer skips the check at nodes with a single legal reply. The clock is
+  injectable (`Timer`), so most timeout tests use a fake clock; one wall-clock test checks a 100 ms
+  budget returns within 2 s.
+* `go`, `go infinite`, `go depth N` and `go movetime N` no longer throw. `go` is parsed token by
+  token (`GoParams`); unknown tokens are ignored. `infinite` (even with a clock or `movetime`) or no
+  clock means no deadline (search to the configured depth). Out-of-range numbers are clamped. `depth N` applies to that move only.
+* Added the `Move Overhead` UCI option (default 30 ms, 0–5000), used to reserve time for GUI and
+  pipe latency.
+* A root position with one legal move returns it immediately.
+* `Hash` is advertised as 1–256 MB (default 16) instead of free memory, and is rounded down to a
+  power of two.
+* The transposition table is no longer reallocated on every `position` command, which GUIs send
+  before every move: that allocated 96 MB per move across both players. It is allocated again only
+  when the hash size changes; it is still cleared before each search. At 10+0.1 the engine now
+  reaches depth 8.8 on average, against 6.4 for T3.
+* `stop` is still unsupported: the search runs on the input thread.
+
 Search
 * The search is fully deterministic: the principal variation, transposition-table entries, and node
   counts are reproducible. Only the move actually played is randomised, chosen among equal-scoring

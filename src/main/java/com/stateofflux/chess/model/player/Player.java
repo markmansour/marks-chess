@@ -56,6 +56,11 @@ public abstract class Player {
         // no-op
     }
 
+    /** Search with no time limit (only the depth cap applies). */
+    public void setNoDeadline() {
+        // no-op
+    }
+
     public Object getEvaluator() {
         return evaluator;
     }

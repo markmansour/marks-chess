@@ -18,9 +18,11 @@ See the [debugging guide](debugging.md) for single-game debugging.
 ## Things that skew results
 * **Fixed depth hides speed.** With `-wd 4 -bd 4` the engine plays the same moves however fast it is.
   Use `-wd 100 -bd 100` (depth cap only; the clock decides) to measure anything speed-related.
-* **Repeating time controls (`tc=40/N`) cause losses on time.** On the last move before the control
-  (`movestogo 1`) the engine budgets 90% of its remaining time and can overrun. Use an increment
-  control such as `tc=10+0.1`; the engine then budgets remaining/50 per move.
+* **Repeating time controls (`tc=40/N`) were risky before the time-management fix.** On the last
+  move before the control (`movestogo 1`) the old engine budgeted 90% of its remaining time. It
+  lost games this way on an overloaded laptop, though not on AWS with `timemargin=200`. Builds with
+  `TimeManager` cap any move at half the remaining time. Increment controls such as `tc=10+0.1`
+  remain the default.
 * **Overloading the machine causes losses on time**, even for Stockfish. On an 8-core (4 performance +
   4 efficiency) Mac, keep `-concurrency 2` and add `timemargin=200` to absorb JVM pauses.
 * **Stockfish's strength limit.** `option.UCI_LimitStrength=true` with `option.UCI_Elo=N` (minimum 1320,
