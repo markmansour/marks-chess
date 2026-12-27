@@ -162,7 +162,7 @@ class AppTest {
     }
 
     @Test public void bestmovePromotionIsLowerCase() throws Exception {
-        String out = run(ttApp(), "position fen 8/P6k/8/8/8/8/7K/8 w - - 0 1\ngo depth 2\n");
+        String out = run(ttApp(), "position fen 8/P6k/8/8/8/8/7K/8 w - - 0 1\ngo depth 1\n");
         assertThat(out).contains("bestmove a7a8q");
     }
 

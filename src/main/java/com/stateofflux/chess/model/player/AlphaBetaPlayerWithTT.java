@@ -37,6 +37,11 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     /** Nodes between clock reads. Must be a power of two. */
     static final int TIME_CHECK_INTERVAL = 256;
 
+    /** Quiescence stops extending past this distance from the root and evaluates statically. */
+    static final int MAX_PLY = 128;
+
+    private boolean useTranspositionTable = true;
+
     public AlphaBetaPlayerWithTT(PlayerColor color, Evaluator evaluator) {
         this(color, evaluator, DEFAULT_TIME_ALLOCATION);
     }
@@ -236,7 +241,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         // ply is the distance from the root of this search. It is used for mate-distance bookkeeping
         // in the transposition table and for terminal mate scoring; using the absolute game clock
         // here would bake the game's move number into stored mate scores and corrupt them.
-        TranspositionTable.Entry existingEntry = tt.get(game.getZobristKey(), ply);
+        TranspositionTable.Entry existingEntry = useTranspositionTable ? tt.get(game.getZobristKey(), ply) : null;
         // Use a stored bound only when it settles this node outright. Narrowing alpha or beta here
         // instead would make updateTranspositionTable misclassify a fail-low as EXACT (it compares
         // against the original alpha), storing an upper bound as an exact score.
@@ -267,23 +272,8 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
          * will be flipped once the recursion unwinds.
          */
         if (depth == 0) {
-            principalVariation.clear();
-            // Checkmate on the last ply is a mate, not a material count. isChecked() is a cached flag,
-            // so moves are generated only for leaves in check. (Stalemate at the horizon is not detected.)
-            if (game.isChecked() && game.generateMoves().isEmpty())
-                return -(Evaluator.MATE_VALUE - ply);
-            int evaluatedScore = evaluate(game, ply);
-
-            xml.atDebug().log("<evaluate player=\"{}\" depth-remaining=\"{}\" alpha=\"{}\" beta=\"{}\" move=\"{}\" score=\"{}\"/>",
-                game.getActivePlayerColor(),
-                depth,
-                alpha,
-                beta,
-                lastMove.toLongSan(),
-                evaluatedScore
-            );
-
-            return evaluatedScore;
+            principalVariation.clear();   // quiescence moves are not part of the PV
+            return quiesce(game, alpha, beta, ply);
         }
 
         MoveList<Move> moves = game.generateMoves();
@@ -325,16 +315,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         for (Move move : moves) {
             game.move(move);
             lastMove = move;
-            nodesVisited++;
-
-            // are we out of time?  Every TIME_CHECK_INTERVAL nodes, read the clock.  A dedicated counter
-            // (not nodesVisited) so the check cannot be skipped.
-            if ((++timeCheckCounter & (TIME_CHECK_INTERVAL - 1)) == 0 && !timedOut && timer.incrementIsUsed()) {
-                logger.atDebug().log("timing out after {}ms (allocation of {}ms)",
-                    TimeUnit.NANOSECONDS.toMillis(timer.incrementTimeUsed()),
-                    TimeUnit.NANOSECONDS.toMillis(timer.getIncrementAllocation()));
-                timedOut = true;
-            }
+            countNode();
 
             // even if we've timed out, keep going one more time to ensure we have a best move as the cost
             // of an extra iteration should be cheap
@@ -367,12 +348,93 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         principalVariation.addAll(bestVariation);
         Move bestMove = bestVariation.get(0);
 
-        updateTranspositionTable(game, value, bestMove, alphaOrig, beta, depth, ply);
+        // After a timeout the scores below this node are partial; don't let them outlive the iteration.
+        if (useTranspositionTable && !timedOut)
+            updateTranspositionTable(game, value, bestMove, alphaOrig, beta, depth, ply);
 
         xml.atDebug().log("<summary alpha=\"{}\" beta=\"{}\" score= \"{}\" total=\"{}\" pruned=\"{}\" best-move=\"{}\" history=\"{}\"/>", alpha, beta, value, moves.size(), moves.size() - evaluatedCount, bestMove.toLongSan(), principalVariation.stream().map(Move::toLongSan).collect(Collectors.joining(" ")));
         xml.atDebug().log("</node>");
 
         return value;
+    }
+
+    /**
+     * Quiescence search: at the horizon, keep searching captures and promotions until the position is
+     * quiet, so the evaluation is not taken in the middle of an exchange. The side to move may "stand
+     * pat" on the static evaluation instead of capturing. In check there is no standing pat: every
+     * legal evasion is searched, and no evasions means mate. Fail-soft; no TT use; PV-neutral.
+     */
+    int quiesce(Game game, int alpha, int beta, int ply) {
+        boolean inCheck = game.isChecked();
+        int best;
+
+        if (!inCheck) {
+            // Stand pat before generating moves: most leaves cut off here. The cost is that stalemate is
+            // only detected when moves are generated (a stand-pat cutoff skips it).
+            best = evaluate(game, ply);
+            if (best >= beta || ply >= MAX_PLY || timedOut)
+                return best;
+            alpha = Math.max(alpha, best);
+        } else {
+            best = Evaluator.MIN_VALUE;
+        }
+
+        MoveList<Move> all = game.generateMoves();
+        if (all.isEmpty())
+            return inCheck ? -(Evaluator.MATE_VALUE - ply) : 0;   // mate or stalemate
+        if (inCheck && (ply >= MAX_PLY || timedOut))
+            return evaluate(game, ply);
+
+        int epTarget = game.getBoard().getEnPassantTarget();
+        List<Move> moves = new ArrayList<>(all.size());
+        for (Move m : all)
+            if (inCheck || m.isCapture() || m.isPromoting() || m.isEnPassantCapture(epTarget))
+                moves.add(m);
+        moves.sort(Comparator.comparingInt((Move m) -> -quiescenceOrder(m, epTarget)));
+
+        for (Move move : moves) {
+            game.move(move);
+            lastMove = move;
+            countNode();
+            int score = -quiesce(game, -beta, -alpha, ply + 1);
+            game.undo();
+
+            if (score > best) {
+                best = score;
+                if (best > alpha)
+                    alpha = best;
+                if (alpha >= beta)
+                    break;
+            }
+            if (timedOut)
+                break;   // the iteration will be discarded
+        }
+        return best;
+    }
+
+    /** MVV-LVA with en passant (victim: a pawn) and promotions ranked by the promoted piece. */
+    static int quiescenceOrder(Move m, int epTarget) {
+        int victim = m.isCapture() ? MvvLvaMoveComparator.pieceToValue(m.getCapturePiece())
+            : m.isEnPassantCapture(epTarget) ? 100 : 0;
+        int promotion = m.isPromoting() ? MvvLvaMoveComparator.pieceToValue(m.getPromotionPiece()) : 0;
+        return (victim + promotion) * 10 - MvvLvaMoveComparator.pieceToValue(m.getPiece()) / 10;
+    }
+
+    /** Counts a node and, every TIME_CHECK_INTERVAL nodes, reads the clock. */
+    private void countNode() {
+        nodesVisited++;
+        // A dedicated counter (not nodesVisited) so the check cannot be skipped.
+        if ((++timeCheckCounter & (TIME_CHECK_INTERVAL - 1)) == 0 && !timedOut && timer.incrementIsUsed()) {
+            logger.atDebug().log("timing out after {}ms (allocation of {}ms)",
+                TimeUnit.NANOSECONDS.toMillis(timer.incrementTimeUsed()),
+                TimeUnit.NANOSECONDS.toMillis(timer.getIncrementAllocation()));
+            timedOut = true;
+        }
+    }
+
+    /** Test hook: disable every transposition-table probe and store (and so hash-move ordering). */
+    void setUseTranspositionTable(boolean enabled) {
+        this.useTranspositionTable = enabled;
     }
 
     /**

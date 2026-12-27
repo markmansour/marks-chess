@@ -7,7 +7,7 @@ import java.io.Serializable;
 // Most Valuable Victim - Least Valuable Aggressor
 // https://www.chessprogramming.org/MVV-LVA
 public class MvvLvaMoveComparator implements java.util.Comparator<Move>, Serializable {
-    static int pieceToValue(Piece piece) {
+    public static int pieceToValue(Piece piece) {
         if(piece == null)
             return 0;
 

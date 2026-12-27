@@ -11,9 +11,10 @@ import java.util.ArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Checks the TT search against plain alpha-beta (no table), which gives the exact minimax score.
- * The played-move test fails on the old random root tie-break, which picked among moves whose
- * "equal" scores were only upper bounds. The root-score test guards the table's score handling.
+ * Checks the TT search against the same search with the table switched off (plain alpha-beta plus
+ * quiescence), which gives the exact score. The played-move test fails on the old random root
+ * tie-break, which picked among moves whose "equal" scores were only upper bounds. The root-score
+ * test guards the table's score handling. The rest check quiescence on hand-made positions.
  */
 @Tag("UnitTest")
 class SearchCorrectnessTest {
@@ -60,10 +61,43 @@ class SearchCorrectnessTest {
         assertThat(player(g, 1).getNextMove(g).toLongSan()).isEqualTo("e1e8");
     }
 
+    /** Queen takes a pawn defended by a pawn: quiescence sees the recapture. */
+    @org.junit.jupiter.api.Test
+    void poisonedCaptureIsAvoided() {
+        Game g = new Game("4k3/8/4p3/3p4/8/8/8/3QK3 w - - 0 1");
+        assertThat(player(g, 1).getNextMove(g).toLongSan()).isNotEqualTo("d1d5");
+    }
+
+    /** In check with only quiet escapes (Kg7, Kh7) is not mate. */
+    @org.junit.jupiter.api.Test
+    void checkWithAQuietEscapeIsNotMate() {
+        Game g = new Game("R6k/8/8/8/8/8/8/K7 b - - 0 1");
+        int score = player(g, 1).quiesce(g, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, 0);
+        assertThat(score).isGreaterThan(-Evaluator.MATE_VALUE + 1_000);
+    }
+
+    /** En passant is the only capture; quiescence finds it. */
+    @org.junit.jupiter.api.Test
+    void enPassantIsSearched() {
+        Game g = new Game("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
+        AlphaBetaPlayerWithTT p = player(g, 1);
+        assertThat(p.quiesce(g, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, 0)).isGreaterThan(p.evaluate(g, 0) + 50);
+    }
+
+    /** A quiet promotion is searched. */
+    @org.junit.jupiter.api.Test
+    void quietPromotionIsSearched() {
+        Game g = new Game("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
+        AlphaBetaPlayerWithTT p = player(g, 1);
+        assertThat(p.quiesce(g, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, 0)).isGreaterThan(p.evaluate(g, 0) + 500);
+    }
+
+    /** Exact score: the same search with the TT (and so hash-move ordering) switched off. */
     private static int plainScore(Game g, int depth) {
-        AlphaBetaPlayer plain = new AlphaBetaPlayer(g.getActivePlayerColor(), new PestoEvaluator());
-        plain.setSearchDepth(depth);
-        return plain.alphaBeta(g, depth, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, g.getActivePlayerColor());
+        AlphaBetaPlayerWithTT plain = player(g, depth);
+        plain.setUseTranspositionTable(false);
+        plain.reset();
+        return plain.alphaBeta(g, depth, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, 0, new ArrayList<>());
     }
 
     private static AlphaBetaPlayerWithTT player(Game g, int depth) {
@@ -79,6 +113,7 @@ class SearchCorrectnessTest {
         Move legal = g.generateMoves().stream().filter(x -> x.toLongSan().equals(m.toLongSan())).findFirst().orElseThrow();
         g.move(legal);
         AlphaBetaPlayerWithTT p = player(g, depth - 1);
+        p.setUseTranspositionTable(false);
         p.reset();
         return -p.alphaBeta(g, depth - 1, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, 1, new ArrayList<>());
     }

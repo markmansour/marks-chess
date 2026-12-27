@@ -5,10 +5,20 @@
 
 Search
 * A checkmate on the last ply of the search is scored as mate. The search used to evaluate the
-  position by material instead, so at depth 1 it preferred winning a queen to mating. Moves are
-  generated only for leaves in check, so the cost is small. Stalemate at the horizon is still not
-  detected.
-  Elo at 10+0.1: 1536 vs 1554 for search-quality (-18 +/- 16, within noise).
+  position by material instead, so at depth 1 it preferred winning a queen to mating. On its own
+  this fix generated moves only for leaves in check; quiescence (below) now handles it.
+* Quiescence search. At depth 0 the search keeps playing captures, en passant and promotions until
+  the position is quiet, instead of evaluating mid-exchange (e.g. counting QxP as a pawn won when
+  the pawn is defended). The side to move may stand pat on the static evaluation. In check every
+  legal evasion is searched and no evasions is mate (this subsumes the horizon-mate fix above).
+  Stalemate is detected when moves are generated, but not after a stand-pat cutoff. Quiescence
+  does not use the transposition table and its moves are not part of the PV. Capped at 128 plies.
+* Elo at 10+0.1 (3,600-game round robin on AWS, anchored to Stockfish 19 at UCI_Elo 1320):
+  search-quality 1554, + horizon-mate fix 1536, + quiescence 1781 (each +/- 12). Quiescence is worth
+  about +227 over search-quality; the horizon-mate fix alone is within noise (-18 +/- 16).
+* After a timeout, partial scores are no longer written to the transposition table.
+* Node counts now include quiescence nodes; `perf-results/baseline.csv` is re-recorded (kiwipete
+  depth 5: 72,596 -> 693,682 nodes; startpos: 33,930 -> 15,666).
 
 Search correctness
 * The engine plays the principal-variation move. It used to pick at random among root moves that
