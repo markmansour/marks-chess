@@ -53,6 +53,13 @@ class SearchCorrectnessTest {
         assertThat(score).isEqualTo(plainScore(g, depth));
     }
 
+    /** Re8 mates; Rxa5 wins the queen. A mate on the last ply must be scored as mate, not by material. */
+    @org.junit.jupiter.api.Test
+    void mateOnTheLastPlyIsFound() {
+        Game g = new Game("6k1/5ppp/8/q7/8/8/5PPP/R3R1K1 w - - 0 1");
+        assertThat(player(g, 1).getNextMove(g).toLongSan()).isEqualTo("e1e8");
+    }
+
     private static int plainScore(Game g, int depth) {
         AlphaBetaPlayer plain = new AlphaBetaPlayer(g.getActivePlayerColor(), new PestoEvaluator());
         plain.setSearchDepth(depth);

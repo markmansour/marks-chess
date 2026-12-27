@@ -268,6 +268,10 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
          */
         if (depth == 0) {
             principalVariation.clear();
+            // Checkmate on the last ply is a mate, not a material count. isChecked() is a cached flag,
+            // so moves are generated only for leaves in check. (Stalemate at the horizon is not detected.)
+            if (game.isChecked() && game.generateMoves().isEmpty())
+                return -(Evaluator.MATE_VALUE - ply);
             int evaluatedScore = evaluate(game, ply);
 
             xml.atDebug().log("<evaluate player=\"{}\" depth-remaining=\"{}\" alpha=\"{}\" beta=\"{}\" move=\"{}\" score=\"{}\"/>",
