@@ -11,8 +11,8 @@ See the [debugging guide](debugging.md) for single-game debugging.
   ```bash
   mvn package assembly:single -DskipTests -Djacoco.skip=true
   ```
-* **Opening book**: required, or a deterministic engine replays the same games. Use a **PGN** book; the
-  engine ignores `position fen`, so EPD/FEN books do not work. Stockfish's
+* **Opening book**: required, or a deterministic engine replays the same games. A **PGN** book
+  works with every build; builds before `position fen` support ignore EPD/FEN books. Stockfish's
   [8moves_v3.pgn](https://github.com/official-stockfish/books) (34,700 openings) works well.
 
 ## Things that skew results

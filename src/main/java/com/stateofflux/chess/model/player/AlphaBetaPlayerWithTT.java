@@ -9,7 +9,6 @@ import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
@@ -30,7 +29,6 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     private boolean timedOut;
     private Move lastMove;
     private List<Move> principalVariation = new ArrayList<>();
-    private List<Move> rootBestMoves = new ArrayList<>();   // equal-scoring root moves of the current search
     private boolean hashMoveOrdering = true;
     private boolean noDeadline;
     private int hashSizeInMb = TranspositionTable.DEFAULT_HASH_SIZE_IN_MB;
@@ -107,7 +105,6 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         timer.startIncrementCountdown(getIncrement());
         int maxDepth = getSearchDepth();
         List<Move> bestVariation = new ArrayList<>();
-        List<Move> chosenRootMoves = new ArrayList<>();
 
         // Set the ply unless the caller has already set the ply string
         if(xml.isDebugEnabled() && MDC.getCopyOfContextMap() != null && !MDC.getCopyOfContextMap().containsKey("ply"))
@@ -129,7 +126,6 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             // throw away timed out values.  Is there a way to use them?
             if (!currentVariation.isEmpty() && !timedOut) {
                 bestVariation = new ArrayList<>(currentVariation);
-                chosenRootMoves = new ArrayList<>(rootBestMoves);
                 logger.atDebug().log("taking the new best variation of {}", bestVariation);
             } else {
                 logger.atDebug().log("Timed out");
@@ -165,11 +161,9 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         logger.atDebug().log("best variation: {}", bestVariation);
         principalVariation = bestVariation;
 
-        // Play a random move among the equal-scoring root moves for variety. This does not touch the
-        // search, the PV, or the TT, so node counts stay reproducible.
-        if (!chosenRootMoves.isEmpty())
-            return chosenRootMoves.get(ThreadLocalRandom.current().nextInt(chosenRootMoves.size()));
-
+        // Play the PV move. Root moves that score "equal" to it were searched with a narrower window,
+        // so their scores are upper bounds; picking among them at random played worse moves, more
+        // often the deeper the search. Openings books supply variety in testing.
         return bestVariation.get(0);
     }
 
@@ -243,18 +237,17 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         // in the transposition table and for terminal mate scoring; using the absolute game clock
         // here would bake the game's move number into stored mate scores and corrupt them.
         TranspositionTable.Entry existingEntry = tt.get(game.getZobristKey(), ply);
+        // Use a stored bound only when it settles this node outright. Narrowing alpha or beta here
+        // instead would make updateTranspositionTable misclassify a fail-low as EXACT (it compares
+        // against the original alpha), storing an upper bound as an exact score.
         if (existingEntry != null && existingEntry.depth() >= depth) {
-            tableHits++;
-
-            if (existingEntry.nt() == TranspositionTable.NodeType.EXACT) {
-                return existingEntry.score();
-            } else if (existingEntry.nt() == TranspositionTable.NodeType.LOWER_BOUND) {
-                alpha = Math.max(alpha, existingEntry.score());
-            } else if (existingEntry.nt() == TranspositionTable.NodeType.UPPER_BOUND)
-                beta = Math.min(beta, existingEntry.score());
-
-            if (alpha >= beta) {
-                return existingEntry.score();
+            int s = existingEntry.score();
+            TranspositionTable.NodeType nt = existingEntry.nt();
+            if (nt == TranspositionTable.NodeType.EXACT
+                || (nt == TranspositionTable.NodeType.LOWER_BOUND && s >= beta)
+                || (nt == TranspositionTable.NodeType.UPPER_BOUND && s <= alpha)) {
+                tableHits++;
+                return s;
             }
         }
 
@@ -320,7 +313,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             orderHashMoveFirst(moves, existingEntry.getBestMove());
 
         int value = Evaluator.MIN_VALUE;
-        List<List<Move>> bestVariations = new ArrayList<>();
+        List<Move> bestVariation = null;
         int evaluatedCount = 0;
 
         xml.atDebug().log("<node depth=\"{}\" move=\"{}\">", depth, lastMove == null ? "no-move-yet" : lastMove.toLongSan());
@@ -341,7 +334,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
 
             // even if we've timed out, keep going one more time to ensure we have a best move as the cost
             // of an extra iteration should be cheap
-            if (timedOut && !bestVariations.isEmpty()) {
+            if (timedOut && bestVariation != null) {
                 game.undo();
                 break;
             }
@@ -352,15 +345,12 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             evaluatedCount++;
             game.undo();
 
-            if (score == value) {
-                childVariation.add(0, move);
-                bestVariations.add(new ArrayList<>(childVariation));
-            } else if (score > value) {
+            // Strictly greater: the first of equal scores wins. Later moves are searched with a
+            // narrower window, so an equal score from them is usually an upper bound, not a tie.
+            if (bestVariation == null || score > value) {
                 value = score;
-
-                bestVariations.clear();
                 childVariation.add(0, move);
-                bestVariations.add(new ArrayList<>(childVariation));
+                bestVariation = childVariation;
             }
 
             alpha = Math.max(alpha, value);
@@ -369,18 +359,9 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
                 break;  // Alpha-beta cutoff
         }
 
-        // The PV and the stored TT move are always the first best variation, so the search is fully
-        // deterministic (reproducible PV, TT, and node counts). Tie-break variety for the move
-        // actually played is applied later, in getNextMove, without affecting the search.
         principalVariation.clear();
-        principalVariation.addAll(bestVariations.get(0));
-        Move bestMove = bestVariations.get(0).get(0);
-
-        if (ply == 0) {
-            rootBestMoves.clear();
-            for (List<Move> variation : bestVariations)
-                rootBestMoves.add(variation.get(0));
-        }
+        principalVariation.addAll(bestVariation);
+        Move bestMove = bestVariation.get(0);
 
         updateTranspositionTable(game, value, bestMove, alphaOrig, beta, depth, ply);
 

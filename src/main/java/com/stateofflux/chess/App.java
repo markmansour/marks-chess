@@ -158,7 +158,7 @@ public class App
                             p.setSearchDepth(go.depth());
                         try {
                             Move m = p.getNextMove(game);
-                            uci_logger.atInfo().log("bestmove " + m.toLongSan());
+                            uci_logger.atInfo().log("bestmove " + m.toLongSan().toLowerCase());   // UCI promotions are lower case
                         } finally {
                             p.setSearchDepth(configuredDepth);
                         }
@@ -168,22 +168,31 @@ public class App
                     game = resetGame();
                 }
                 case "position" -> {
+                    // position startpos [moves ...] | position fen <fen fields> [moves ...]
+                    int movesAt = java.util.Arrays.asList(lineParts).indexOf("moves");
+                    int fenEnd = movesAt < 0 ? lineParts.length : movesAt;
                     String fen = FenString.INITIAL_BOARD;
+                    if (lineParts.length > 2 && lineParts[1].equals("fen"))
+                        fen = String.join(" ", java.util.Arrays.copyOfRange(lineParts, 2, fenEnd));
 
-                    if(lineParts[1].equals("startpos"))
-                        logger.atDebug().log("using default board setup");
-
-                    game = resetGame(fen);
-
-                    if (lineParts.length >= 4 && lineParts[2].equals("moves")) {
-                        int i = 3;
-                        while(i < lineParts.length) {
-                            game.moveLongNotation(lineParts[i]);
-                            i++;
-                        }
-
-                        logger.atDebug().log("after position startpos: fen \"{}\"", game.asFen());
+                    // A malformed FEN or move must not kill the UCI loop. A bad FEN falls back to the
+                    // start position; moves are applied up to the first illegal one.
+                    try {
+                        game = resetGame(fen);
+                    } catch (RuntimeException e) {
+                        uci_logger.atInfo().log("info string bad fen '{}': {}", fen, e.toString());
+                        game = resetGame();
                     }
+
+                    if (movesAt >= 0) {
+                        for (int i = movesAt + 1; i < lineParts.length; i++) {
+                            if (!applyLegalMove(game, lineParts[i])) {
+                                uci_logger.atInfo().log("info string illegal move '{}'; ignoring it and later moves", lineParts[i]);
+                                break;
+                            }
+                        }
+                    }
+                    logger.atDebug().log("after position: fen \"{}\"", game.asFen());
                 }
                 case "d" -> {
                     assert game != null;
@@ -227,6 +236,20 @@ public class App
             TimeUnit.NANOSECONDS.toMillis(endTime - startTime),
             perftCount, nodesPerSecond
         );
+    }
+
+    /**
+     * Plays a UCI long-notation move if it is legal in this position. Case-insensitive because GUIs
+     * send promotions in lower case ("a7a8q") while toLongSan uses the piece's colour ("a7a8Q").
+     */
+    private static boolean applyLegalMove(Game game, String uciMove) {
+        for (Move m : game.generateMoves()) {
+            if (m.toLongSan().equalsIgnoreCase(uciMove)) {
+                game.move(m);
+                return true;
+            }
+        }
+        return false;
     }
 
     private Game resetGame() {

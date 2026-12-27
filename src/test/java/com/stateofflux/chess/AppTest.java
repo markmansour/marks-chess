@@ -127,6 +127,45 @@ class AppTest {
         assertThat(app.getWhitePlayer().getSearchDepth()).isEqualTo(2);   // depth override restored
     }
 
+    @Test public void positionFenIsUsed() throws Exception {
+        // black's only move is Kh7
+        String out = run(ttApp(), "position fen 7k/5K2/8/8/8/8/8/R7 b - - 0 1\ngo depth 3\n");
+        assertThat(out).contains("bestmove h8h7");
+    }
+
+    @Test public void positionFenWithMovesIsUsed() throws Exception {
+        // after Kh7, Rh1 is mate
+        String out = run(ttApp(), "position fen 7k/5K2/8/8/8/8/8/R7 b - - 0 1 moves h8h7\ngo depth 3\n");
+        assertThat(out).contains("bestmove a1h1");
+    }
+
+    @Test public void malformedPositionCommandsDoNotKillTheLoop() throws Exception {
+        String out = run(ttApp(), "position fen moves\ngo depth 1\n"
+            + "position startpos moves x\ngo depth 1\n"
+            + "position startpos moves e9e5\ngo depth 1\n"
+            + "position fen 7k/5K2/8/8/8/8/8/R7 b - - 0 1 moves h8h7 zz a1h1\ngo depth 3\n");
+        assertThat(out.split("bestmove", -1).length - 1).isGreaterThanOrEqualTo(4);
+        assertThat(out).contains("bestmove a1h1");   // moves after the bad one are ignored
+    }
+
+    @Test public void illegalMoveIsNotPlayed() throws Exception {
+        // e2e5 is illegal: the position stays at the start, so white is to move
+        String out = run(ttApp(), "position startpos moves e2e5\ngo depth 1\n");
+        assertThat(out).contains("illegal move 'e2e5'");
+        assertThat(out).containsPattern("bestmove [a-h][12][a-h][34]");
+    }
+
+    @Test public void lowerCasePromotionMakesAWhiteQueen() throws Exception {
+        // a8a1 is only legal if a7a8q produced a white queen
+        String out = run(ttApp(), "position fen 8/P6k/8/8/8/8/7K/8 w - - 0 1 moves a7a8q h7h6 a8a1\ngo depth 1\n");
+        assertThat(out).doesNotContain("illegal move");
+    }
+
+    @Test public void bestmovePromotionIsLowerCase() throws Exception {
+        String out = run(ttApp(), "position fen 8/P6k/8/8/8/8/7K/8 w - - 0 1\ngo depth 2\n");
+        assertThat(out).contains("bestmove a7a8q");
+    }
+
     @Test public void uciAdvertisesHashAndMoveOverhead() throws Exception {
         String out = run(ttApp(), "uci\n");
         assertThat(out).contains("option name Hash type spin default 16 min 1 max 256");

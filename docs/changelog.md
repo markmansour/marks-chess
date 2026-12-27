@@ -3,6 +3,28 @@
 
 ## Unreleased
 
+Search correctness
+* The engine plays the principal-variation move. It used to pick at random among root moves that
+  scored equal to the best, but later root moves are searched with a narrower window, so an equal
+  score is usually only an upper bound. In a probe of 8 middlegame positions (7 are kept in the test) the extra "tied" moves were worse in
+  44 of 45 cases, by up to 280 centipawns, and their number grew with depth (0 at depth 3, 30 at
+  depth 6). This is why deeper searches played worse. In fixed-depth round robins (no clock,
+  anchored to the field average), the old build ranked depth 5 +183, 4 +106, 6 -55, 7 -233
+  (1,200 games, about +/-22); the fixed build ranks 7 +241, 6 +26, 5 -58, 4 -209 (600 games,
+  about +/-30).
+  At 10+0.1 (1,824-game round robin on AWS, anchored to Stockfish 19 at UCI_Elo 1320) the fixed
+  build rates 1528 +/- 19 against 1204 for T3 and 1201 for the time-management build: about +324
+  Elo, with no time losses, disconnects or stalls.
+* A transposition-table bound now ends the node only when it settles it (exact, lower bound ≥ beta,
+  upper bound ≤ alpha). It no longer narrows alpha or beta, which let a fail-low be stored as an
+  exact score.
+* `SearchCorrectnessTest` checks the played move and root score against plain alpha-beta.
+* `position fen <fen> [moves ...]` is supported; the FEN used to be ignored. A malformed FEN falls
+  back to the start position, and an illegal move (and any after it) is ignored instead of crashing
+  the engine or corrupting the board.
+* `bestmove` prints promotions in lower case, as UCI specifies (`a7a8q`, not `a7a8Q`). Incoming moves
+  are matched against the legal moves case-insensitively.
+
 Time management
 * A new `TimeManager` budgets each move as `remaining / movestogo (default 30) + 3/4 increment`,
   capped at half the remaining time, minus a safety overhead. The old code assumed 50 moves to go,
@@ -29,8 +51,8 @@ Time management
 
 Search
 * The search is fully deterministic: the principal variation, transposition-table entries, and node
-  counts are reproducible. Only the move actually played is randomised, chosen among equal-scoring
-  root moves after the search so it cannot affect the result.
+  counts are reproducible. (The move played was then still randomised among equal-scoring root
+  moves; see Search correctness above for why that was removed.)
 
 Performance
 * The board keeps its aggregate bitboards (occupied, white, black, and each colour without its
