@@ -62,6 +62,21 @@ Performance testing
 * `PerftBenchmark` adds a whole-suite metric (126 EPD positions, depth 4) for a broader throughput
   signal.
 
+Strength testing
+* Added `tools/elo/`: scripts that build engines from git refs, run cutechess-cli round robins
+  against a strength-limited Stockfish anchor, rate them with bayeselo, and split a run across AWS
+  spot instances (about 1,000 games an hour per instance, self-terminating). An engine directory
+  can carry its own time control for time-odds matches, and runs can skip the anchor. See
+  [tournament testing](tournament%20testing%20marks%20chess.md).
+* Rewrote the tournament testing guide: the old commands used fixed-depth engines (speed never
+  shows), `tc=40/N` (the engine loses on time on the last move of each period), no opening book, a
+  removed Stockfish option and stale paths.
+* Measured the perf work: 5,000 games at 10+0.1, anchored to Stockfish 19 at UCI_Elo 1320. Base
+  1229, T1 1216, T2 1214, T3 1187 (±12); only T3's drop is outside noise. Fixed-depth tests found
+  no difference between the builds (identical node counts on 60 positions; T3 and base level at
+  depth 4), and base given 1.4× the time loses 28 ± 14 to itself, so the engine plays worse when it
+  searches deeper. The missing quiescence search is the likely cause, still to be tested.
+
 Build & CI
 * Upgraded the language target to Java 25 (from 17) and refreshed dependencies and Maven plugins to
   their latest releases (JUnit 5.14, AssertJ 3.27, Guava 33.4, Logback 1.5.34, SLF4J 2.0.17 off the
