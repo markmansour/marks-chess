@@ -267,6 +267,40 @@ public class Game {
         return playerMoves;
     }
 
+    /**
+     * Legal captures, en passant captures and promotions for the side to move: what quiescence searches
+     * when not in check. Equal, element for element, to generateMoves() filtered to those moves.
+     */
+    public MoveList<Move> generateTacticalMoves() {
+        PlayerColor us = getActivePlayerColor();
+        MoveList<Move> playerMoves = new MoveList<>(new ArrayList<>(32));
+        board.tacticalMoves(playerMoves, us);
+        cleanUpMoves(playerMoves, us);
+        return playerMoves;
+    }
+
+    /**
+     * Whether the side to move has any legal move. Cheap in the common case: a king step to an empty
+     * or enemy square that isn't attacked is always legal (it never castles or captures en passant).
+     * Otherwise falls back to full generation.
+     */
+    public boolean hasLegalMove() {
+        PlayerColor us = getActivePlayerColor();
+        long kings = board.getKings(us);
+        if (Long.bitCount(kings) == 1) {
+            int king = Long.numberOfTrailingZeros(kings);
+            long own = us.isWhite() ? board.getWhite() : board.getBlack();
+            long occupiedWithoutKing = board.getOccupied() ^ kings;
+            long targets = KingMoves.KING_MOVES[king] & ~own;
+            while (targets != 0) {
+                if (board.attackersTo(Long.numberOfTrailingZeros(targets), us.otherColor(), occupiedWithoutKing) == 0)
+                    return true;
+                targets &= targets - 1;
+            }
+        }
+        return !generateMoves().isEmpty();
+    }
+
     public MoveList<Move> pseudoLegalMoves() {
         return pseudoLegalMoves(getActivePlayerColor());
     }

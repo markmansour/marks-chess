@@ -93,6 +93,15 @@ class SearchCorrectnessTest {
     }
 
     /** Exact score: the same search with the TT (and so hash-move ordering) switched off. */
+    /** Black is stalemated with no captures available: quiescence must score a draw, not the material. */
+    @org.junit.jupiter.api.Test
+    void quiescenceScoresStalemateAsADraw() {
+        Game g = new Game("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");
+        AlphaBetaPlayerWithTT p = player(g, 1);
+        p.reset();
+        assertThat(p.quiesce(g, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, 1)).isZero();
+    }
+
     private static int plainScore(Game g, int depth) {
         AlphaBetaPlayerWithTT plain = player(g, depth);
         plain.setUseTranspositionTable(false);

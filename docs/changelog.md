@@ -11,6 +11,13 @@ Speed
   Ruy Lopez depth 8 26.3 s -> 11.0 s (420k -> 1,003k nps); kiwipete depth 6 1.90 s -> 0.73 s
   (479k -> 1,252k nps); midgame depth 7 14.3 s -> 5.8 s (505k -> 1,250k nps). About 2.5x.
 * The 50-move rule's 100 halfmoves is a named constant, `Game.FIFTY_MOVE_RULE_HALFMOVES`.
+* Quiescence generates only captures, en passant captures and promotions when not in check
+  (`Game.generateTacticalMoves`), instead of every legal move and then filtering. When there are none,
+  `Game.hasLegalMove` still tells stalemate from a quiet position, usually from one safe king step.
+  Same moves in the same order and the same scores, so search results are unchanged (node counts and
+  PVs identical on the benchmark positions). Time to depth vs the bitboard-mobility change: Ruy Lopez
+  depth 8 10.1 s -> 6.9 s (1,092k -> 1,608k nps); kiwipete depth 6 0.96 s -> 0.55 s; midgame depth 7
+  5.5 s -> 3.8 s (1,318k -> 1,904k nps). About 1.5x; about 3.4-3.8x over the start of the speed work.
 
 Search
 * A checkmate on the last ply of the search is scored as mate. The search used to evaluate the

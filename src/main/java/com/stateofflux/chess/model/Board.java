@@ -1148,6 +1148,77 @@ public class Board {
     }
 
     /**
+     * Pseudo-legal captures, en passant captures and promotions for a colour: the subset of the
+     * pseudo-legal moves that quiescence searches, in the same relative order the full generators
+     * produce them (rook, knight, bishop, queen, king, pawn), so move ordering ties break the same way.
+     */
+    public void tacticalMoves(MoveList<Move> playerMoves, PlayerColor color) {
+        long occupied = getOccupied();
+        long opponent = color == PlayerColor.WHITE ? getBlack() : getWhite();
+        long queens = getQueens(color);
+
+        long pieces = getRooks(color);
+        while (pieces != 0) {
+            int from = Long.numberOfTrailingZeros(pieces);
+            addCaptures(playerMoves, from, StraightLineMoves.getRookAttacks(from, occupied) & occupied & opponent);
+            pieces &= pieces - 1;
+        }
+        pieces = getKnights(color);
+        while (pieces != 0) {
+            int from = Long.numberOfTrailingZeros(pieces);
+            addCaptures(playerMoves, from, KnightMoves.KNIGHT_MOVES[from] & opponent);
+            pieces &= pieces - 1;
+        }
+        pieces = getBishops(color);
+        while (pieces != 0) {
+            int from = Long.numberOfTrailingZeros(pieces);
+            addCaptures(playerMoves, from, StraightLineMoves.getBishopAttacks(from, occupied) & occupied & opponent);
+            pieces &= pieces - 1;
+        }
+        pieces = queens;
+        while (pieces != 0) {
+            int from = Long.numberOfTrailingZeros(pieces);
+            long attacks = StraightLineMoves.getBishopAttacks(from, occupied) | StraightLineMoves.getRookAttacks(from, occupied);
+            addCaptures(playerMoves, from, attacks & occupied & opponent);
+            pieces &= pieces - 1;
+        }
+        int king = getKingLocation(color);
+        if (king >= 0)
+            addCaptures(playerMoves, king, KingMoves.KING_MOVES[king] & opponent);
+
+        if (color == PlayerColor.WHITE) {
+            addPushPromotions(playerMoves, (getWhitePawnBoard() << 8L) & ~occupied & Board.RANK_8, -8,
+                Piece.WHITE_PAWN, Piece.WHITE_QUEEN, Piece.WHITE_BISHOP, Piece.WHITE_KNIGHT, Piece.WHITE_ROOK);
+            whitePawnAttacks(playerMoves);
+        } else {
+            addPushPromotions(playerMoves, (getBlackPawnBoard() >> 8L) & ~occupied & Board.RANK_1, 8,
+                Piece.BLACK_PAWN, Piece.BLACK_QUEEN, Piece.BLACK_BISHOP, Piece.BLACK_KNIGHT, Piece.BLACK_ROOK);
+            blackPawnAttacks(playerMoves);
+        }
+    }
+
+    private void addCaptures(MoveList<Move> playerMoves, int from, long targets) {
+        Piece piece = get(from);
+        while (targets != 0) {
+            playerMoves.add(new Move(piece, from, Long.numberOfTrailingZeros(targets), Move.CAPTURE));
+            targets &= targets - 1;
+        }
+    }
+
+    // Same order as white/blackPawnOneStep: queen, bishop, knight, rook.
+    private static void addPushPromotions(MoveList<Move> playerMoves, long destinations, int diff, Piece pawn,
+                                          Piece queen, Piece bishop, Piece knight, Piece rook) {
+        while (destinations != 0) {
+            int dest = Long.numberOfTrailingZeros(destinations);
+            playerMoves.add(new Move(pawn, dest + diff, dest, Move.NON_CAPTURE, queen));
+            playerMoves.add(new Move(pawn, dest + diff, dest, Move.NON_CAPTURE, bishop));
+            playerMoves.add(new Move(pawn, dest + diff, dest, Move.NON_CAPTURE, knight));
+            playerMoves.add(new Move(pawn, dest + diff, dest, Move.NON_CAPTURE, rook));
+            destinations &= destinations - 1;
+        }
+    }
+
+    /**
      * The number of moves {@link #pseudoLegalMoves}-style generation produces for a colour, without
      * building them: equal to rook+knight+bishop+queen+king+pawn moves added to a list. Promotions
      * count four. Matches the generators' quirks exactly (e.g. the en passant square counts as a

@@ -389,17 +389,17 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             best = Evaluator.MIN_VALUE;
         }
 
-        MoveList<Move> all = game.generateMoves();
-        if (all.isEmpty())
-            return inCheck ? -(Evaluator.MATE_VALUE - ply) : 0;   // mate or stalemate
+        // In check: every legal evasion, and none is mate. Otherwise only captures, en passant and
+        // promotions; none means a quiet position, or stalemate if there is no legal move at all.
+        MoveList<Move> moves = inCheck ? game.generateMoves() : game.generateTacticalMoves();
+        if (moves.isEmpty()) {
+            if (inCheck) return -(Evaluator.MATE_VALUE - ply);
+            return game.hasLegalMove() ? best : 0;
+        }
         if (inCheck && (ply >= MAX_PLY || timedOut))
             return evaluate(game, ply);
 
         int epTarget = game.getBoard().getEnPassantTarget();
-        List<Move> moves = new ArrayList<>(all.size());
-        for (Move m : all)
-            if (inCheck || m.isCapture() || m.isPromoting() || m.isEnPassantCapture(epTarget))
-                moves.add(m);
         moves.sort(Comparator.comparingInt((Move m) -> -quiescenceOrder(m, epTarget)));
 
         for (Move move : moves) {
