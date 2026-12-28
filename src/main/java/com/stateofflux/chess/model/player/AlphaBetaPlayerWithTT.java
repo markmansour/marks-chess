@@ -41,6 +41,14 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     /** Quiescence stops extending past this distance from the root and evaluates statically. */
     static final int MAX_PLY = 128;
 
+    /** Late-move reductions apply from this remaining depth, and from this many moves searched. */
+    static final int LMR_MIN_DEPTH = 3;
+    static final int LMR_MIN_MOVES = 3;
+    /** Reduce by LMR_REDUCTION plies, or LMR_DEEP_REDUCTION from LMR_DEEP_MOVES moves and LMR_DEEP_DEPTH depth. */
+    static final int LMR_REDUCTION = 1;
+    static final int LMR_DEEP_REDUCTION = 2;
+    static final int LMR_DEEP_MOVES = 6;
+    static final int LMR_DEEP_DEPTH = 6;
     /** Null-move pruning applies from this remaining depth up. */
     static final int NULL_MOVE_MIN_DEPTH = 3;
     /** Scores at or beyond this are mate scores (mate within MAX_PLY plies). */
@@ -353,6 +361,8 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         int value = Evaluator.MIN_VALUE;
         List<Move> bestVariation = null;
         int evaluatedCount = 0;
+        boolean nodeInCheck = game.isChecked();
+        Move[] plyKillers = killers[Math.min(ply, MAX_PLY)];
 
         xml.atDebug().log("<node depth=\"{}\" move=\"{}\">", depth, lastMove == null ? "no-move-yet" : lastMove.toLongSan());
 
@@ -377,7 +387,20 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             if (evaluatedCount == 0) {
                 score = -alphaBeta(game, depth - 1, -beta, -alpha, ply + 1, childVariation, true);
             } else {
-                score = -alphaBeta(game, depth - 1, -alpha - 1, -alpha, ply + 1, childVariation, true);
+                // Late-move reductions: quiet moves late in the ordering rarely matter, so search them
+                // shallower first and at full depth only if they beat alpha. Never the hash move,
+                // captures, promotions, killers, checks, or moves out of check.
+                int reduction = 0;
+                if (depth >= LMR_MIN_DEPTH && evaluatedCount >= LMR_MIN_MOVES && !nodeInCheck && !game.isChecked()
+                    && !move.isCapture() && !move.isPromoting() && !sameMove(move, hashMove)
+                    && !sameMove(move, plyKillers[0]) && !sameMove(move, plyKillers[1]))
+                    reduction = evaluatedCount >= LMR_DEEP_MOVES && depth >= LMR_DEEP_DEPTH ? LMR_DEEP_REDUCTION : LMR_REDUCTION;
+
+                score = -alphaBeta(game, depth - 1 - reduction, -alpha - 1, -alpha, ply + 1, childVariation, true);
+                if (reduction > 0 && score > alpha && !timedOut) {
+                    childVariation.clear();
+                    score = -alphaBeta(game, depth - 1, -alpha - 1, -alpha, ply + 1, childVariation, true);
+                }
                 if (score > alpha && score < beta && !timedOut) {
                     childVariation.clear();
                     score = -alphaBeta(game, depth - 1, -beta, -alpha, ply + 1, childVariation, true);

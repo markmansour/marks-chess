@@ -18,6 +18,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("UnitTest")
 class SearchCorrectnessTest {
+    /**
+     * LMR and null-move pruning are deliberately inexact, so the exact comparisons run at the deepest
+     * depth neither applies at. Their effect is measured by node benchmarks and Elo instead.
+     */
+    private static final int EXACT_DEPTH =
+        Math.min(AlphaBetaPlayerWithTT.LMR_MIN_DEPTH, AlphaBetaPlayerWithTT.NULL_MOVE_MIN_DEPTH) - 1;
+
     private static final String[] FENS = {
         "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4",
         "r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R w KQ - 0 8",
@@ -28,10 +35,10 @@ class SearchCorrectnessTest {
         "r3k2r/pb1nqppp/1p2pn2/2pp4/3P4/2PBPN2/PP1NQPPP/R3K2R w KQkq - 2 10",
     };
 
-    /** The move played at depth 5 scores as well as the best move found by plain alpha-beta. */
+    /** The move played scores as well as the best move found by plain alpha-beta. */
     @ParameterizedTest @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
     void playedMoveIsAsGoodAsPlainAlphaBetaBest(int i) {
-        int depth = 5;
+        int depth = EXACT_DEPTH;
         Game g = new Game(FENS[i]);
         int best = plainScore(g, depth);
         // Repeated so a random root tie-break (the old bug) is caught, not just sometimes caught.
@@ -41,10 +48,10 @@ class SearchCorrectnessTest {
         }
     }
 
-    /** With iterative deepening and the TT, the root score at depth 4 equals the exact minimax score. */
+    /** With iterative deepening and the TT, the root score equals the exact minimax score. */
     @ParameterizedTest @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
     void ttRootScoreEqualsPlainAlphaBeta(int i) {
-        int depth = 4;
+        int depth = EXACT_DEPTH;
         Game g = new Game(FENS[i]);
         AlphaBetaPlayerWithTT tt = player(g, depth);
         tt.reset();
@@ -117,7 +124,7 @@ class SearchCorrectnessTest {
      */
     @ParameterizedTest @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
     void searchScoreEqualsFullWidthNegamax(int i) {
-        int depth = 3;
+        int depth = EXACT_DEPTH;
         Game g = new Game(FENS[i]);
         AlphaBetaPlayerWithTT p = player(g, depth);
         assertThat(plainScore(g, depth)).isEqualTo(negamax(p, g, depth, 0));

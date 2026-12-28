@@ -27,6 +27,14 @@ Search
   null move, and `ChessAIEvaluator` no longer scores the position after one as a draw. Not exact, but same
   scores and PVs on the benchmark positions: Ruy Lopez depth 8 3.48M -> 1.03M nodes (2.5 s -> 0.87 s);
   midgame depth 7 2.73M -> 1.35M (1.45 s -> 0.72 s); kiwipete depth 6 unchanged.
+* Late-move reductions. From depth 3, quiet moves after the first three are searched 1 ply
+  shallower (2 from the sixth move at depth 6 and up) with a null window, and again at full depth
+  only if they beat alpha. Never the hash move, captures, promotions, killers, checking moves, or
+  moves out of check. Not exact: the exact-score tests in `SearchCorrectnessTest` now run at the
+  deepest depth no reduction or null move applies at (2). Nodes vs null-move pruning: Ruy Lopez
+  depth 8 1.03M -> 104k (0.9 s -> 0.2 s; best move a4b3 -> b1c3, score -5 -> -6); kiwipete depth 6
+  588k -> 147k (0.36 s -> 0.16 s); midgame depth 7 1.35M -> 203k (0.72 s -> 0.21 s), same scores
+  and PVs. `perf-results/baseline.csv` is re-recorded.
 
 Elo
 * 6,000-game round robin at 10+0.1 on AWS (anchored to Stockfish 19 at UCI_Elo 1320; about $1.50):
