@@ -280,23 +280,54 @@ public class Game {
     }
 
     /**
-     * Whether the side to move has any legal move. Cheap in the common case: a king step to an empty
-     * or enemy square that isn't attacked is always legal (it never castles or captures en passant).
-     * Otherwise falls back to full generation.
+     * Whether the side to move has any legal move. Cheap in the common case, checked in this order:
+     * a king step to a square that isn't attacked (never a castle or en passant capture), then, when
+     * not in check, any move by a piece that isn't pinned (such moves can't expose the king). Falls
+     * back to full generation only when neither finds one.
      */
     public boolean hasLegalMove() {
         PlayerColor us = getActivePlayerColor();
+        PlayerColor them = us.otherColor();
         long kings = board.getKings(us);
-        if (Long.bitCount(kings) == 1) {
-            int king = Long.numberOfTrailingZeros(kings);
-            long own = us.isWhite() ? board.getWhite() : board.getBlack();
-            long occupiedWithoutKing = board.getOccupied() ^ kings;
-            long targets = KingMoves.KING_MOVES[king] & ~own;
-            while (targets != 0) {
-                if (board.attackersTo(Long.numberOfTrailingZeros(targets), us.otherColor(), occupiedWithoutKing) == 0)
-                    return true;
-                targets &= targets - 1;
+        if (Long.bitCount(kings) != 1)
+            return !generateMoves().isEmpty();
+
+        int king = Long.numberOfTrailingZeros(kings);
+        long own = us.isWhite() ? board.getWhite() : board.getBlack();
+        long occupied = board.getOccupied();
+        long targets = KingMoves.KING_MOVES[king] & ~own;
+        while (targets != 0) {
+            if (board.attackersTo(Long.numberOfTrailingZeros(targets), them, occupied ^ kings) == 0)
+                return true;
+            targets &= targets - 1;
+        }
+
+        if (!isChecked()) {
+            long unpinned = ~pinnedPieces(king, us, them, occupied);
+            long opponent = us.isWhite() ? board.getBlack() : board.getWhite();
+
+            long pieces = board.getKnights(us) & unpinned;
+            while (pieces != 0) {
+                if ((KnightMoves.KNIGHT_MOVES[Long.numberOfTrailingZeros(pieces)] & ~own) != 0) return true;
+                pieces &= pieces - 1;
             }
+            long queens = board.getQueens(us);
+            pieces = (board.getRooks(us) | queens) & unpinned;
+            while (pieces != 0) {
+                if ((StraightLineMoves.getRookAttacks(Long.numberOfTrailingZeros(pieces), occupied) & ~own) != 0) return true;
+                pieces &= pieces - 1;
+            }
+            pieces = (board.getBishops(us) | queens) & unpinned;
+            while (pieces != 0) {
+                if ((StraightLineMoves.getBishopAttacks(Long.numberOfTrailingZeros(pieces), occupied) & ~own) != 0) return true;
+                pieces &= pieces - 1;
+            }
+            long pawns = board.getPawns(us) & unpinned;
+            long pawnMoves = us.isWhite()
+                ? ((pawns << 8) & ~occupied) | ((pawns << 7) & ~Board.FILE_H & opponent) | ((pawns << 9) & ~Board.FILE_A & opponent)
+                : ((pawns >>> 8) & ~occupied) | ((pawns >>> 9) & ~Board.FILE_H & opponent) | ((pawns >>> 7) & ~Board.FILE_A & opponent);
+            if (pawnMoves != 0)
+                return true;
         }
         return !generateMoves().isEmpty();
     }

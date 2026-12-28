@@ -43,6 +43,11 @@ Search
   to ignore both rules, so it could shuffle a won position into a repetition, and never steered a
   lost one toward a draw. Draw nodes aren't stored in the transposition table, but their ancestors
   are, so a stored score can depend on the path; most engines accept this.
+* Quiescence detects stalemate before standing pat. A stand-pat cutoff (or the ply cap, or a timeout)
+  used to return the static score for a stalemated side; it now scores a draw. `Game.hasLegalMove`
+  makes this cheap: a safe king step, or any move by an unpinned piece when not in check, proves a
+  legal move exists; full generation runs only when neither does. No measurable cost on the
+  benchmark positions (Ruy Lopez depth 8 7.5 s -> 7.3 s, midgame depth 7 4.2 s -> 4.3 s, same nodes).
 * Elo at 10+0.1 (3,600-game round robin on AWS, anchored to Stockfish 19 at UCI_Elo 1320):
   search-quality 1554, + horizon-mate fix 1536, + quiescence 1781 (each +/- 12). Quiescence is worth
   about +227 over search-quality; the horizon-mate fix alone is within noise (-18 +/- 16).

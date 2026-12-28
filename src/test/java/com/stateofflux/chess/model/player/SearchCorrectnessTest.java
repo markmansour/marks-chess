@@ -102,6 +102,15 @@ class SearchCorrectnessTest {
         assertThat(p.quiesce(g, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, 1)).isZero();
     }
 
+    /** The same stalemate with a window the static score fails high on: stand pat must not hide the draw. */
+    @org.junit.jupiter.api.Test
+    void standPatDoesNotHideStalemate() {
+        Game g = new Game("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");
+        AlphaBetaPlayerWithTT p = player(g, 1);
+        p.reset();
+        assertThat(p.quiesce(g, Evaluator.MIN_VALUE, Evaluator.MIN_VALUE + 1, 1)).isZero();
+    }
+
     private static int plainScore(Game g, int depth) {
         AlphaBetaPlayerWithTT plain = player(g, depth);
         plain.setUseTranspositionTable(false);

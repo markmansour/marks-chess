@@ -379,8 +379,11 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         int best;
 
         if (!inCheck) {
-            // Stand pat before generating moves: most leaves cut off here. The cost is that stalemate is
-            // only detected when moves are generated (a stand-pat cutoff skips it).
+            // Stalemate first: the stand-pat score below would otherwise hide it. Usually settled by one
+            // safe king step.
+            if (!game.hasLegalMove())
+                return 0;
+            // Stand pat before generating moves: most leaves cut off here.
             best = evaluate(game, ply);
             if (best >= beta || ply >= MAX_PLY || timedOut)
                 return best;
@@ -390,12 +393,10 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         }
 
         // In check: every legal evasion, and none is mate. Otherwise only captures, en passant and
-        // promotions; none means a quiet position, or stalemate if there is no legal move at all.
+        // promotions; none means a quiet position (stalemate was ruled out above).
         MoveList<Move> moves = inCheck ? game.generateMoves() : game.generateTacticalMoves();
-        if (moves.isEmpty()) {
-            if (inCheck) return -(Evaluator.MATE_VALUE - ply);
-            return game.hasLegalMove() ? best : 0;
-        }
+        if (moves.isEmpty())
+            return inCheck ? -(Evaluator.MATE_VALUE - ply) : best;
         if (inCheck && (ply >= MAX_PLY || timedOut))
             return evaluate(game, ply);
 
