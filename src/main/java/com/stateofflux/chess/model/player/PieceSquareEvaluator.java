@@ -84,16 +84,10 @@ public abstract class PieceSquareEvaluator implements Evaluator {
 
         int mobilityWeight = 1;
 
-        // using pseudo moves as:
-        // a) it's faster than creating legal moves
-        // b) the current game logic doesn't take the moving player into account when cleaning up moves.  e.g. if
-        //    it is white's turn and I ask for black moves, it will remove any black moves that put white in check.
-        MoveList<Move> whiteMoves = game.pseudoLegalMoves(PlayerColor.WHITE);
-        MoveList<Move> blackMoves = game.pseudoLegalMoves(PlayerColor.BLACK);
-
-        // from the perspective of the white player
+        // Pseudo-legal move counts, from bitboards: no move list is built. Pseudo-legal rather than legal
+        // because it is cheaper, and legality filtering only applies to the side to move.
         int mobilityScore = mobilityWeight *
-            (whiteMoves.size() - blackMoves.size());
+            (b.pseudoLegalMoveCount(PlayerColor.WHITE) - b.pseudoLegalMoveCount(PlayerColor.BLACK));
 
 /*
         if (game.isChecked()) {

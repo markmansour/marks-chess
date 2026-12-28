@@ -1147,6 +1147,75 @@ public class Board {
         }
     }
 
+    /**
+     * The number of moves {@link #pseudoLegalMoves}-style generation produces for a colour, without
+     * building them: equal to rook+knight+bishop+queen+king+pawn moves added to a list. Promotions
+     * count four. Matches the generators' quirks exactly (e.g. the en passant square counts as a
+     * capture target for either colour), so evaluations that use it are unchanged.
+     */
+    public int pseudoLegalMoveCount(PlayerColor color) {
+        boolean white = color == PlayerColor.WHITE;
+        long occupied = getOccupied();
+        long empty = ~occupied;
+        long opponent = white ? getBlack() : getWhite();
+        int count = 0;
+
+        long pieces = getKnights(color);
+        while (pieces != 0) {
+            long attacks = KnightMoves.KNIGHT_MOVES[Long.numberOfTrailingZeros(pieces)];
+            count += Long.bitCount(attacks & empty) + Long.bitCount(attacks & opponent);
+            pieces &= pieces - 1;
+        }
+
+        long queens = getQueens(color);
+        pieces = getRooks(color) | queens;
+        while (pieces != 0) {
+            long attacks = StraightLineMoves.getRookAttacks(Long.numberOfTrailingZeros(pieces), occupied);
+            count += Long.bitCount(attacks & empty) + Long.bitCount(attacks & occupied & opponent);
+            pieces &= pieces - 1;
+        }
+
+        pieces = getBishops(color) | queens;
+        while (pieces != 0) {
+            long attacks = StraightLineMoves.getBishopAttacks(Long.numberOfTrailingZeros(pieces), occupied);
+            count += Long.bitCount(attacks & empty) + Long.bitCount(attacks & occupied & opponent);
+            pieces &= pieces - 1;
+        }
+
+        int king = getKingLocation(color);
+        if (king >= 0) {
+            long kingMoves = KingMoves.KING_MOVES[king];
+            count += Long.bitCount((kingMoves & empty) | KingMoves.castlingTargets(this, white))
+                + Long.bitCount(kingMoves & opponent);
+        }
+
+        long targets = hasEnPassantTarget() ? opponent | (1L << getEnPassantTarget()) : opponent;
+        long pawns = getPawns(color);
+        long oneStep, twoStep, left, right, lastRank;
+        if (white) {
+            oneStep = (pawns << 8L) & empty;
+            twoStep = ((oneStep & ~Board.RANK_8 & Board.RANK_3) << 8L) & empty;
+            left  = (pawns << 7L) & ~Board.FILE_H & targets;
+            right = (pawns << 9L) & ~Board.FILE_A & targets;
+            lastRank = Board.RANK_8;
+        } else {
+            oneStep = (pawns >> 8L) & empty;      // signed shift, as blackPawnOneStep uses
+            twoStep = ((oneStep & ~Board.RANK_1 & Board.RANK_6) >> 8L) & empty;
+            left  = (pawns >>> 9L) & ~Board.FILE_H & targets;
+            right = (pawns >>> 7L) & ~Board.FILE_A & targets;
+            lastRank = Board.RANK_1;
+        }
+        // Each diagonal separately: two pawns capturing onto one square are two moves.
+        count += pawnMoveCount(oneStep, lastRank) + Long.bitCount(twoStep)
+            + pawnMoveCount(left, lastRank) + pawnMoveCount(right, lastRank);
+
+        return count;
+    }
+
+    private static int pawnMoveCount(long destinations, long lastRank) {
+        return Long.bitCount(destinations & ~lastRank) + 4 * Long.bitCount(destinations & lastRank);
+    }
+
     private long rookCaptures(PlayerColor pc, int targetLocation) {
         long rooks = getRooks(pc);
         long rooksAttacks = getRookAttacksForSquare(targetLocation);

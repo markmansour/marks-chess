@@ -3,6 +3,14 @@
 
 ## Unreleased
 
+Speed
+* The evaluator counts mobility from bitboards (`Board.pseudoLegalMoveCount`) instead of generating
+  both sides' pseudo-legal move lists at every leaf. The count matches the generators exactly,
+  including their quirks (the en passant square counts as a capture target for either colour), so
+  evaluations, node counts and PVs are unchanged. Time to depth with SimpleEvaluator, same nodes:
+  Ruy Lopez depth 8 26.3 s -> 11.0 s (420k -> 1,003k nps); kiwipete depth 6 1.90 s -> 0.73 s
+  (479k -> 1,252k nps); midgame depth 7 14.3 s -> 5.8 s (505k -> 1,250k nps). About 2.5x.
+
 Search
 * A checkmate on the last ply of the search is scored as mate. The search used to evaluate the
   position by material instead, so at depth 1 it preferred winning a queen to mating. On its own
