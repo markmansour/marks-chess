@@ -3,6 +3,13 @@
 
 ## Unreleased
 
+Evaluation
+* Mobility no longer counts phantom en passant captures for the side that just moved. The pawn
+  generators added the en passant square as a capture target for either colour; only the side to
+  move can capture there (`Board.hasEnPassantTargetFor`). The search only generates moves for the
+  side to move, so it was unaffected, but the evaluator counts both sides' moves and gave the
+  opponent +1 mobility per pawn attacking that square.
+
 Speed
 * The evaluator counts mobility from bitboards (`Board.pseudoLegalMoveCount`) instead of generating
   both sides' pseudo-legal move lists at every leaf. The count matches the generators exactly,

@@ -946,7 +946,7 @@ public class Board {
         long attackBoard;
         long pawns = getBlackPawnBoard();
         long opponentBoard = getWhite();
-        boolean hasEnPassantTarget = hasEnPassantTarget();
+        boolean hasEnPassantTarget = hasEnPassantTargetFor(PlayerColor.BLACK);
         Piece piece = Piece.BLACK_PAWN;
 
         for(int i : Board.bitboardToArray(pawns)) {
@@ -983,7 +983,7 @@ public class Board {
         long attackBoard;
         long pawns = getWhitePawnBoard();
         long opponentBoard = getBlack();
-        boolean hasEnPassantTarget = hasEnPassantTarget();
+        boolean hasEnPassantTarget = hasEnPassantTargetFor(PlayerColor.WHITE);
         Piece piece = Piece.WHITE_PAWN;
         for(int i : Board.bitboardToArray(pawns)) {
             // capture
@@ -1221,8 +1221,7 @@ public class Board {
     /**
      * The number of moves {@link #pseudoLegalMoves}-style generation produces for a colour, without
      * building them: equal to rook+knight+bishop+queen+king+pawn moves added to a list. Promotions
-     * count four. Matches the generators' quirks exactly (e.g. the en passant square counts as a
-     * capture target for either colour), so evaluations that use it are unchanged.
+     * count four. Matches the generators exactly, so it can stand in for them in the evaluator.
      */
     public int pseudoLegalMoveCount(PlayerColor color) {
         boolean white = color == PlayerColor.WHITE;
@@ -1260,7 +1259,7 @@ public class Board {
                 + Long.bitCount(kingMoves & opponent);
         }
 
-        long targets = hasEnPassantTarget() ? opponent | (1L << getEnPassantTarget()) : opponent;
+        long targets = hasEnPassantTargetFor(color) ? opponent | (1L << getEnPassantTarget()) : opponent;
         long pawns = getPawns(color);
         long oneStep, twoStep, left, right, lastRank;
         if (white) {
@@ -1433,6 +1432,17 @@ public class Board {
     }
 
     public boolean hasEnPassantTarget() { return enPassantTarget != PawnMoves.NO_EN_PASSANT_VALUE; }
+
+    /**
+     * Whether the en passant square can be captured onto by the given colour: White captures onto the
+     * sixth rank, Black onto the third. The other colour has no en passant capture, even if one of its
+     * pawns attacks that square.
+     */
+    public boolean hasEnPassantTargetFor(PlayerColor color) {
+        if (!hasEnPassantTarget()) return false;
+        long target = 1L << enPassantTarget;
+        return (target & (color == PlayerColor.WHITE ? Board.RANK_6 : Board.RANK_3)) != 0;
+    }
 
     public long calculateFullZorbistKey(PlayerColor pc) {
         return zobristHasher.calculateFullZorbistKey(pc,this);

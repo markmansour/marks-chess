@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /*
  * Board.pseudoLegalMoveCount must equal Game.pseudoLegalMoves(colour).size() for both colours in
- * every position, so the evaluator's mobility term (and so every search) is unchanged.
+ * every position, so it can stand in for move generation in the evaluator's mobility term.
  */
 @Tag("UnitTest")
 public class PseudoLegalMoveCountTest {
@@ -21,7 +21,7 @@ public class PseudoLegalMoveCountTest {
         "4k3/8/8/5p2/4P1P1/8/8/4K3 w - - 0 1",                             // two pawns capture onto one square
         "1n2k3/P1P5/8/8/8/8/8/4K3 w - - 0 1",                              // promotions and promotion-captures onto one square
         "4k3/8/8/8/8/8/p1p5/1N2K3 b - - 0 1",                              // black promotion-captures onto one square
-        "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",   // en passant (counts for both colours)
+        "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",   // en passant: White only
         "4k3/2p1p3/8/3P4/8/8/8/4K3 w - - 0 1",                             // no en passant square: no phantom capture
         "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",                            // castling both sides, both colours
         "r3k2r/8/8/8/8/8/8/R3K1qR w KQkq - 0 1",                           // castling blocked by attack
@@ -46,6 +46,21 @@ public class PseudoLegalMoveCountTest {
 
     @Test public void matchesTheGeneratorsFromTheStart() {
         walk(new Game(), 4, "startpos");
+    }
+
+    /** Black just played f7-f5; the en passant square f6 is White's. Black's e7 and g7 pawns attack it but can't capture there. */
+    @Test public void enPassantSquareIsOnlyTheCapturingSidesTarget() {
+        Game g = new Game("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3");
+        assertThat(g.pseudoLegalMoves(PlayerColor.BLACK).asLongSan()).doesNotContain("e7f6", "g7f6");
+        assertThat(g.pseudoLegalMoves(PlayerColor.WHITE).asLongSan()).contains("e5f6");
+    }
+
+    /** White just played d2-d4; d3 is Black's. White's c2 and e2 pawns attack it but can't capture there. */
+    @Test public void enPassantSquareIsOnlyTheCapturingSidesTargetForBlack() {
+        Game g = new Game("4k3/8/8/8/3Pp3/8/2P1P3/4K3 b - d3 0 1");
+        assertThat(g.pseudoLegalMoves(PlayerColor.WHITE).asLongSan()).doesNotContain("c2d3", "e2d3");
+        assertThat(g.pseudoLegalMoves(PlayerColor.BLACK).asLongSan()).contains("e4d3");
+        assertThat(g.getBoard().pseudoLegalMoveCount(PlayerColor.WHITE)).isEqualTo(g.pseudoLegalMoves(PlayerColor.WHITE).size());
     }
 
     private void walk(Game game, int depth, String rootFen) {
