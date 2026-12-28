@@ -15,7 +15,9 @@ bayeselo="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)/bin/bayeselo"
 [ -f "$pgn" ] || { echo "no games at $pgn" >&2; exit 1; }
 
 offset="offset $elo $anchor"; [ "$anchor" = none ] && offset="offset 0"
-printf 'readpgn %s\nelo\nmm\nexactdist\n%s\nratings\nx\nx\n' "$pgn" "$offset" \
+# ratings, then los: likelihood of superiority, the probability (%) that the row engine is stronger
+# than the column engine. Use it to judge close pairs rather than overlapping +/- ranges.
+printf 'readpgn %s\nelo\nmm\nexactdist\n%s\nratings\nlos\nx\nx\n' "$pgn" "$offset" \
   | "$bayeselo" 2>&1 \
   | sed -n '/Rank Name/,$p' | sed -E 's/^(ResultSet[^>]*>)+//' | grep -v '^ResultSet' | sed '/^$/d'
 

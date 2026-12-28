@@ -3,6 +3,10 @@
 
 ## Unreleased
 
+Tooling
+* `tools/elo/rate.sh` also prints bayeselo's likelihood-of-superiority table: the probability that
+  each engine is stronger than each other one, for judging close pairs.
+
 Evaluation
 * Mobility no longer counts phantom en passant captures for the side that just moved. The pawn
   generators added the en passant square as a capture target for either colour; only the side to
