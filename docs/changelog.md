@@ -62,6 +62,10 @@ Build and tools
 * CI (build, CodeQL, perf) runs on Corretto 27, as the AWS tournament hosts do; the code still
   compiles to `--release 25`. `remote-bootstrap.sh` installs Corretto 27 unless that exact JDK is
   present.
+* `tools/elo/aws.sh jvm-bench` runs `jvm-bench.py` on one Amazon Linux 2023 spot instance
+  (bootstrapped by `jvm-bench-bootstrap.sh`, self-terminating after 20 minutes): 14 engines at once per JVM
+  variant, same node counts checked, reporting search time, GC pauses and memory (RSS after each search). On a
+  c8g.4xlarge with Corretto 27, Serial GC beat G1 by 2.7% at 313 MB RSS vs 1,294 MB (about $0.02).
 * Engines launch with `-XX:+UseSerialGC` (`build-engines.sh` launchers and `bin/app.sh`), and
   tournaments set cutechess `restart=off` explicitly. Rebuild engines to pick up the flag.
 
