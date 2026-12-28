@@ -3,6 +3,13 @@
 
 ## Unreleased
 
+Elo
+* 6,000-game round robin at 10+0.1 on AWS (anchored to Stockfish 19 at UCI_Elo 1320; about $1.50):
+  quiescence (fef8385) 1782; + repetition draws + both speed changes (ae325c7) 1928; + en passant
+  mobility fix 1929; + stalemate before stand-pat 1926 (each +/- 11). Repetition plus the ~3.5x
+  speedup are worth about +146; they were not measured separately. The en passant and stalemate
+  fixes are correctness fixes and Elo-neutral (likelihood of superiority 54% and 38%).
+
 Tooling
 * `tools/elo/rate.sh` also prints bayeselo's likelihood-of-superiority table: the probability that
   each engine is stronger than each other one, for judging close pairs.
@@ -55,7 +62,7 @@ Search
 * Elo at 10+0.1 (3,600-game round robin on AWS, anchored to Stockfish 19 at UCI_Elo 1320):
   search-quality 1554, + horizon-mate fix 1536, + quiescence 1781 (each +/- 12). Quiescence is worth
   about +227 over search-quality; the horizon-mate fix alone is within noise (-18 +/- 16).
-  Repetition and 50-move draws are not yet measured.
+  Repetition and 50-move draws: see the Elo section above.
 * After a timeout, partial scores are no longer written to the transposition table.
 * Node counts now include quiescence nodes; `perf-results/baseline.csv` is re-recorded (kiwipete
   depth 5: 72,596 -> 693,682 nodes; startpos: 33,930 -> 15,666).
