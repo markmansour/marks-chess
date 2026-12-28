@@ -45,6 +45,8 @@ Build and tools
 * CI (build, CodeQL, perf) runs on Corretto 27, as the AWS tournament hosts do; the code still
   compiles to `--release 25`. `remote-bootstrap.sh` installs Corretto 27 unless that exact JDK is
   present.
+* Engines launch with `-XX:+UseSerialGC` (`build-engines.sh` launchers and `bin/app.sh`), and
+  tournaments set cutechess `restart=off` explicitly. Rebuild engines to pick up the flag.
 
 Elo
 * 6,000-game round robin at 10+0.1 on AWS (anchored to Stockfish 19 at UCI_Elo 1320; about $1.50):

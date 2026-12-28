@@ -34,7 +34,8 @@ for spec in "$@"; do
   cat > "$out/run.sh" <<'EOF'
 #!/bin/bash
 # Time-managed search: the depth cap of 100 is never reached; the clock decides.
-exec java -jar "$(dirname "$0")/engine.jar" -w AlphaBetaPlayerWithTT -b AlphaBetaPlayerWithTT -wd 100 -bd 100
+# Serial GC: 2.7% faster than G1 and a quarter of the memory with 14 engines per host (jvm-bench, 2026-12-28).
+exec java -XX:+UseSerialGC -jar "$(dirname "$0")/engine.jar" -w AlphaBetaPlayerWithTT -b AlphaBetaPlayerWithTT -wd 100 -bd 100
 EOF
   chmod +x "$out/run.sh"
 

@@ -53,7 +53,7 @@ stockfish=$("$STOCKFISH" quit 2>/dev/null | head -1)
 EOF
 
 cutechess-cli "${args[@]}" \
-  -each proto=uci timemargin=200 \
+  -each proto=uci timemargin=200 restart=off \
   -tournament round-robin \
   -openings "file=$BOOK" format=pgn order=random -repeat \
   -games 2 -rounds "$ROUNDS" -concurrency "$CONCURRENCY" -recover -maxmoves 200 -srand "$SEED" \
