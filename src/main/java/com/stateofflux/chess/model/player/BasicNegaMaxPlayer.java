@@ -33,6 +33,10 @@ public class BasicNegaMaxPlayer extends Player {
 
     protected Comparator<Move> moveComparator;
 
+    // Fixed seed for the tie-break shuffle: games replay identically.
+    static final long TIE_BREAK_SEED = 123456789L;
+    private final Random tieBreak = new Random(TIE_BREAK_SEED);
+
     public BasicNegaMaxPlayer(PlayerColor pc, Evaluator evaluator) {
         super(pc, evaluator);
         this.searchDepth = DEFAULT_SEARCH_DEPTH;
@@ -75,7 +79,7 @@ public class BasicNegaMaxPlayer extends Player {
 
         // There are many values with the same score so randomly pick a value.  By randomly picking a value
         // we don't continue to pick the "first" result.
-        Collections.shuffle(bestMoves);
+        Collections.shuffle(bestMoves, tieBreak);
         Move bestMove = bestMoves.get(0);
         this.bestMoveScore = max;
 

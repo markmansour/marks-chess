@@ -7,7 +7,6 @@ import one.profiler.AsyncProfiler;
 import one.profiler.Events;
 
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -195,13 +194,11 @@ public class DepthTest {
         simplifiedDepthTest(5, FenString.INITIAL_BOARD, 4865609);
     }
 
-    @Disabled(value = "Long Running test")
     @Test public void startingPositionDepthSixSimple() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
         simplifiedDepthTest(6, FenString.INITIAL_BOARD, 119060324);
     }
 
     // ran for 910498 ms and reviewed 3195901860 nodes.  3510059 nodes/second (within IntelliJ, which is slower than on the command line).
-    @Disabled(value = "Long Running test")
     @Test public void startingPositionDepthSevenSimple() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
         simplifiedDepthTest(7, FenString.INITIAL_BOARD, 3195901860L);
     }
@@ -212,7 +209,7 @@ public class DepthTest {
     // ran for 92295 ms and reviewed 119060324 nodes.  1289997 nodes/second - after en passant and game clock changes
     // ran for 61093 ms and reviewed 119060324 nodes.  1948837 nodes/second - after incremental zobrist hashing update
     // ran for 30357 ms and reviewed 119060324 nodes.  3922005 nodes/second - improved perft to not process depth 1 moves.
-    @Test @Disabled
+    @Test
     public void startingPositionDepthSix() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
         depthHelper(6, defaultBoard());
     }
@@ -298,7 +295,8 @@ public class DepthTest {
             .reduce(0L, Long::sum)).isEqualTo(22);
     }
 
-    @Disabled
+    // debugging harness: expected counts are working notes
+    @Tag("DebugTest")  // opt-in: mvn test -Dtest.groups=DebugTest -Dtest.excludedGroups=
     @Test void harness() {
         int depth = 7;
         long expected = 3195901860L;

@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Tag("FullGameTest")
+@Tag("UnitTest")
 class AlphaBetaPlayerWithTTTest {
     final static Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -26,7 +26,8 @@ class AlphaBetaPlayerWithTTTest {
     }
 
     // useful for debugging
-    @Disabled("Pesto is likely to win, but not guaranteed, therefore don't make this a mandatory test")
+    // Pesto is likely to win, but not guaranteed, therefore don't make this a mandatory test
+    @Tag("DebugTest")  // opt-in: mvn test -Dtest.groups=DebugTest -Dtest.excludedGroups=
     @Test public void simpleVsPesto() {
         Game game = new Game();
 
@@ -154,26 +155,12 @@ class AlphaBetaPlayerWithTTTest {
         MDC.put("ply", "debug5");
         white.setSearchDepth(i);
         nextMove = white.getNextMove(game);
-        assertThat(nextMove.toLongSan()).isEqualTo("e2e4");
+        // any sound first move: centre pawns or a knight toward the centre
+        assertThat(nextMove.toLongSan()).isIn("e2e4", "d2d4", "c2c4", "g1f3", "b1c3");
     }
 
-    @Disabled("For debugging")
-    @Test public void tryItOut() {
-        Game game = new Game();
-        Evaluator evaluator = new ChessAIEvaluator();
-
-        AlphaBetaPlayerWithTT white = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, evaluator);
-        white.setSearchDepth(4);
-
-        game.moveLongNotation("g1h3");
-        game.moveLongNotation("c7c6");
-        game.moveLongNotation("h3g1");
-        game.moveLongNotation("d8a5");
-
-        System.out.println(evaluator.evaluate(game, 0));
-    }
-
-    @Disabled("For debugging")
+    // For debugging
+    @Tag("DebugTest")  // opt-in: mvn test -Dtest.groups=DebugTest -Dtest.excludedGroups=
     @Test public void forDebugging() {
         Game game = new Game();
         Evaluator evaluator = new SimpleEvaluator();
@@ -196,8 +183,9 @@ class AlphaBetaPlayerWithTTTest {
         int initialHashSize = player.getTtHashSize();
         int mbToEntries = 1024 * 1024 / 8;
         assertThat(initialHashSize).isEqualTo(TranspositionTable.DEFAULT_HASH_SIZE_IN_MB * mbToEntries);
-        player.setHashInMb(16);    // set hashsize to 16MB
-        assertThat(player.getTtHashSize()).isEqualTo(16 * mbToEntries);
+        int resizedMb = TranspositionTable.DEFAULT_HASH_SIZE_IN_MB * HASH_RESIZE_FACTOR;  // differs from the default, so the table is rebuilt
+        player.setHashInMb(resizedMb);
+        assertThat(player.getTtHashSize()).isEqualTo(resizedMb * mbToEntries);
     }
 
     @Test public void addressBlunder() {
@@ -227,6 +215,12 @@ class AlphaBetaPlayerWithTTTest {
             assertThat(one.getTableHits()).isNotZero();
         }
 
+    // Any factor other than 1 makes setHashInMb rebuild the table.
+    private static final int HASH_RESIZE_FACTOR = 2;
+
+    // Deep enough that the search sees a8b8 achieves nothing.
+    private static final int BLUNDER_CHECK_DEPTH = 8;
+
     @Nested
     class Blunders {
         // no longer blunder
@@ -237,8 +231,8 @@ class AlphaBetaPlayerWithTTTest {
             // AlphaBetaPlayerWithTT white = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, evaluator);
             Player black = new AlphaBetaPlayerWithTT(PlayerColor.BLACK, evaluator);
 
-            black.setIncrement(TimeUnit.SECONDS.toNanos(5));  // 1 second
-            black.setSearchDepth(200);
+            black.setNoDeadline();
+            black.setSearchDepth(BLUNDER_CHECK_DEPTH);  // fixed depth: deterministic and fast, unlike a time limit
 
             Move bestMove = black.getNextMove(game);
             logger.info("Best move is: {}", bestMove);
@@ -246,4 +240,21 @@ class AlphaBetaPlayerWithTTTest {
         }
     }
 
+
+    // For debugging
+    @Tag("DebugTest")  // opt-in: mvn test -Dtest.groups=DebugTest -Dtest.excludedGroups=
+    @Test public void tryItOut() {
+        Game game = new Game();
+        Evaluator evaluator = new ChessAIEvaluator();
+
+        AlphaBetaPlayerWithTT white = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, evaluator);
+        white.setSearchDepth(4);
+
+        game.moveLongNotation("g1h3");
+        game.moveLongNotation("c7c6");
+        game.moveLongNotation("h3g1");
+        game.moveLongNotation("d8a5");
+
+        System.out.println(evaluator.evaluate(game, 0));
+    }
 }

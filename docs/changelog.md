@@ -41,6 +41,23 @@ Search
   (`Board.RANK_STEP`, `FILE_STEP`, `DIAGONAL_STEP`, `ANTI_DIAGONAL_STEP`). No behaviour change:
   node counts are identical.
 
+Tests
+* No skipped tests. `BasicNegaMaxPlayerTest` and
+  `AlphaBetaPlayerWithTTTest` were tagged only `FullGameTest`, which no group runs; they now run as
+  unit tests. Fixed: `testFromWinningPositionForBlack` (checks the full-move counter and checkmate),
+  `oddNumberedMovesAreBad` (accepts any sound first move), `testSettingOfHashSize` (actually
+  resizes), and `uselessRookMove` (fixed depth, no deadline, instead of 5 s). Perft depths 6 and 7
+  run in the `PerformanceTest` group. Debugging and profiling aids (`simpleVsPesto`, `tryItOut`,
+  `forDebugging`, `alphaBetaVsChessAi`, the interactive `testChessAi`, `DepthTest.harness`, the
+  async-profiler test) are tagged `DebugTest` instead of `@Disabled`: excluded by default rather
+  than reported as skipped, and run with `-Dtest.groups=DebugTest -Dtest.excludedGroups=`. The six
+  full-game tests likewise run on request with `-Dtest.groups=FullGameTest
+  -Dtest.excludedGroups=DebugTest`. The long-commented-out `lessMaterialHasLowerEvaluation` is removed.
+  `RandomMovePlayer` and the `BasicNegaMaxPlayer` tie-break use
+  a seeded `java.util.Random`, so games between those players replay identically
+  (`AlphaBetaPlayer` still breaks ties at random).
+  The `allTests` profile now sets `test.groups`.
+
 Build and tools
 * CI (build, CodeQL, perf) runs on Corretto 27, as the AWS tournament hosts do; the code still
   compiles to `--release 25`. `remote-bootstrap.sh` installs Corretto 27 unless that exact JDK is

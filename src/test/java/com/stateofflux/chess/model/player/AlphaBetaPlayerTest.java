@@ -22,8 +22,7 @@ public class AlphaBetaPlayerTest {
         ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).setLevel(Level.INFO);
     }
 
-    @Tag("FullGameTest")
-    @Disabled
+    @Tag("FullGameTest")  // opt-in: mvn test -Dtest.groups=FullGameTest -Dtest.excludedGroups=DebugTest
     @Test public void alphaBetaDefeatsRandom() {
         Game game = new Game();
         Evaluator evaluator = new SimpleEvaluator();
@@ -37,8 +36,7 @@ public class AlphaBetaPlayerTest {
         assertThat(two.evaluate(game, 0)).isLessThanOrEqualTo(one.evaluate(game, 0));  // ab beats random
     }
 
-    @Tag("FullGameTest")
-    @Disabled
+    @Tag("FullGameTest")  // opt-in: mvn test -Dtest.groups=FullGameTest -Dtest.excludedGroups=DebugTest
     @Test public void randomLosesToAlphaBeta() {
         Game game = new Game();
         Evaluator evaluator = new SimpleEvaluator();
@@ -64,7 +62,6 @@ public class AlphaBetaPlayerTest {
         assertThat(move.getFrom()).isEqualTo(7);  // doesn't use the evaluator, so I don't know the dest only the from.
     }
 
-    @Disabled
     @Test public void testFromWinningPositionForBlack() {
         // stockfish can win in 6 ply
         Game game = new Game("1nbq2n1/r3p3/1pp1ppp1/p3k3/8/2r2p2/8/2b3K1 w - - 0 27");
@@ -73,17 +70,17 @@ public class AlphaBetaPlayerTest {
         Player two = new AlphaBetaPlayer(PlayerColor.BLACK, evaluator);
         two.setSearchDepth(6);
 
-        assertThat(game.getClock()).isEqualTo(54);
+        assertThat(game.getFullMoveCounter()).isEqualTo(27);
         game.play(one, two);
         game.printOccupied();
 
         assertThat(game.isOver()).isTrue();
         // assertThat(game.getClock()).isEqualTo(60);  due to my evaluator (we have multiple "best moves"), this isn't consistent.
+        assertThat(game.isCheckmated()).isTrue();
         assertThat(game.getActivePlayerColor()).isEqualTo(PlayerColor.WHITE);  // player two played the last turn and won.  It moved to player one but they can't do anything.
     }
 
-    @Disabled
-    @Tag("FullGameTest")
+    @Tag("FullGameTest")  // opt-in: mvn test -Dtest.groups=FullGameTest -Dtest.excludedGroups=DebugTest
     @Test public void alphaBetaDepth2LosesToAlphaBetaDepth4() {
         Game game = new Game();
         Evaluator evaluator = new SimpleEvaluator();
@@ -116,7 +113,8 @@ public class AlphaBetaPlayerTest {
         assertThat(game.isCheckmated()).isTrue();
     }
 
-    @Disabled
+
+    @Tag("DebugTest")  // opt-in: mvn test -Dtest.groups=DebugTest -Dtest.excludedGroups=
     @Tag("FullGameTest")
     @Test public void alphaBetaVsChessAi() {
         Game game = new Game();
@@ -132,7 +130,7 @@ public class AlphaBetaPlayerTest {
         game.play(one, two);
         game.printOccupied();
 
+        // The two evaluators score on different scales, so their scores aren't compared.
         assertThat(game.isOver()).isTrue();
-        assertThat(two.evaluate(game, 0)).isLessThanOrEqualTo(one.evaluate(game, 0));  // ab beats random
     }
 }

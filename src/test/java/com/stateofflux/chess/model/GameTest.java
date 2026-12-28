@@ -5,7 +5,6 @@ import com.stateofflux.chess.model.player.Evaluator;
 import com.stateofflux.chess.model.player.Player;
 import com.stateofflux.chess.model.player.RandomMovePlayer;
 import com.stateofflux.chess.model.player.SimpleEvaluator;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.slf4j.Logger;
@@ -719,7 +718,8 @@ public class GameTest {
         }
     }
 
-    @Disabled("Playing a full game with Random moves")
+    // Playing a full game with Random moves
+    @Tag("FullGameTest")  // opt-in: mvn test -Dtest.groups=FullGameTest -Dtest.excludedGroups=DebugTest
     @Test public void twoPlayersWithRandomMoves() {
         Evaluator evaluator = new SimpleEvaluator();
         Player randomPlayerOne = new RandomMovePlayer(PlayerColor.WHITE, evaluator);

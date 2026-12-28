@@ -9,7 +9,6 @@ import com.stateofflux.chess.model.player.SimpleEvaluator;
 import one.profiler.AsyncProfiler;
 import one.profiler.Events;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -30,7 +29,8 @@ public class AlphaBetaPlayerWithTTPerfTest {
         asyncProfiler = AsyncProfiler.getInstance();
     }
 
-    @Disabled("Profiling")
+    // Profiling
+    @Tag("DebugTest")  // opt-in: mvn test -Dtest.groups=DebugTest -Dtest.excludedGroups=
     @Test
     public void alphaBetaWithTTPlayersProfiling() {
         ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).setLevel(Level.INFO);

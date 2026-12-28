@@ -10,35 +10,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Tag("FullGameTest")
+@Tag("UnitTest")
 public class BasicNegaMaxPlayerTest {
-/*
-    @Test public void lessMaterialHasLowerEvaluation() {
-        Game game;
-        game = new Game("rnbqkbnr/p1pppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1"); // black missing a pawn.
-        Evaluator evaluator = new SimpleEvaluator();
-        BasicNegaMaxPlayer white = new BasicNegaMaxPlayer(PlayerColor.WHITE, evaluator);
-        BasicNegaMaxPlayer black = new BasicNegaMaxPlayer(PlayerColor.BLACK, evaluator);
-
-        // white is winning - w > b
-        LOGGER.info("white ({})\t\tblack ({})", white.evaluate(game), black.evaluate(game));
-        assertThat(white.evaluate(game)).isEqualTo(black.evaluate(game) * -1); // symmetric
-        assertThat(white.evaluate(game)).isGreaterThan(black.evaluate(game));
-
-        // black is winning - b > w
-        game = new Game("rnbqkbnr/pppppppp/8/8/8/8/P1PPPPPP/RNBQKBNR w KQkq - 0 1"); // white missing a pawn.
-        evaluator = new SimpleEvaluator();
-        LOGGER.info("white ({})\t\tblack ({})", white.evaluate(game), black.evaluate(game));
-        assertThat(white.evaluate(game)).isEqualTo(black.evaluate(game) * -1); // symmetric
-        assertThat(black.evaluate(game)).isGreaterThan(white.evaluate(game));
-
-        game = new Game("Bn6/2k4p/6q1/p4p1R/P1P2Kn1/4r1n1/5N2/6N1 b - -"); // black is winning.
-        evaluator = new SimpleEvaluator();
-        LOGGER.info("white ({})\t\tblack ({})", white.evaluate(game, 0), black.evaluate(game, 0));
-        assertThat(white.evaluate(game)).isEqualTo(black.evaluate(game) * -1); // symmetric
-    }
-*/
-
     @Test public void evaluatePicksMate() {
         BasicNegaMaxPlayer black = new BasicNegaMaxPlayer(PlayerColor.BLACK, new SimpleEvaluator());
         Game game = new Game("Bn6/2k4p/6q1/p4p1R/P1P2Kn1/4r1n1/5N2/6N1 b - -"); // black is winning.

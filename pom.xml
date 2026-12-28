@@ -19,6 +19,10 @@
         <!-- Which JUnit tag(s) to run. Default to the fast unit tests; override on the command line,
              e.g. mvn test -Dtest.groups=PerformanceTest -->
         <test.groups>UnitTest</test.groups>
+        <!-- Run only on request:
+             DebugTest, debugging and profiling aids: mvn test -Dtest.groups=DebugTest -Dtest.excludedGroups=
+             FullGameTest, whole games: mvn test -Dtest.groups=FullGameTest -Dtest.excludedGroups=DebugTest -->
+        <test.excludedGroups>DebugTest,FullGameTest</test.excludedGroups>
     </properties>
 
     <dependencyManagement>
@@ -214,6 +218,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <groups>${test.groups}</groups>
+                    <excludedGroups>${test.excludedGroups}</excludedGroups>
                     <includes>
                         <include>**/*Test.java</include>
                         <include>**/*Benchmark.java</include>
@@ -235,7 +240,7 @@
         <profile>
             <id>allTests</id>
             <properties>
-                <tests>UnitTest,PerformanceTest</tests>
+                <test.groups>UnitTest,PerformanceTest</test.groups>
             </properties>
         </profile>
     </profiles>
