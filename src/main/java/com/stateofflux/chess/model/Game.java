@@ -17,6 +17,8 @@ import org.slf4j.LoggerFactory;
 public class Game {
     final static Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     private static final int MOVE_LIST_CAPACITY = 220;
+    /** The 50-move rule, in halfmoves: a draw once this many pass without a capture or pawn move. */
+    public static final int FIFTY_MOVE_RULE_HALFMOVES = 100;
 
 
     protected final Board board;
@@ -814,7 +816,7 @@ public class Game {
      * a search: if a position can repeat once, either side can repeat it again.
      */
     public boolean isDrawForSearch() {
-        if (movesWithoutCaptureOrPawnMove >= 100)
+        if (movesWithoutCaptureOrPawnMove >= FIFTY_MOVE_RULE_HALFMOVES)
             return true;
         long key = getZobristKey();
         // historyHash[x] is the position before move x, i.e. (historySize - x) plies ago. Positions older
@@ -839,7 +841,7 @@ public class Game {
     }
 
     public boolean past50moves() {
-        return movesWithoutCaptureOrPawnMove >= 100;
+        return movesWithoutCaptureOrPawnMove >= FIFTY_MOVE_RULE_HALFMOVES;
     }
 
     public boolean hasInsufficientMaterials() {

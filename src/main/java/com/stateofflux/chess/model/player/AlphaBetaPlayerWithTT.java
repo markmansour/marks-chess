@@ -243,7 +243,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         if (ply > 0 && game.isDrawForSearch()) {
             principalVariation.clear();
             // Checkmate on the 100th halfmove beats the 50-move rule. (A repeated position can't be mate.)
-            if (game.isChecked() && game.getHalfMoveClock() >= 100 && game.generateMoves().isEmpty())
+            if (game.isChecked() && game.getHalfMoveClock() >= Game.FIFTY_MOVE_RULE_HALFMOVES && game.generateMoves().isEmpty())
                 return -(Evaluator.MATE_VALUE - ply);
             return 0;
         }

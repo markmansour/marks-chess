@@ -10,6 +10,7 @@ Speed
   evaluations, node counts and PVs are unchanged. Time to depth with SimpleEvaluator, same nodes:
   Ruy Lopez depth 8 26.3 s -> 11.0 s (420k -> 1,003k nps); kiwipete depth 6 1.90 s -> 0.73 s
   (479k -> 1,252k nps); midgame depth 7 14.3 s -> 5.8 s (505k -> 1,250k nps). About 2.5x.
+* The 50-move rule's 100 halfmoves is a named constant, `Game.FIFTY_MOVE_RULE_HALFMOVES`.
 
 Search
 * A checkmate on the last ply of the search is scored as mate. The search used to evaluate the
