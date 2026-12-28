@@ -3,6 +3,15 @@
 
 ## Unreleased
 
+Search
+* Killer and history move ordering. The main search orders the hash move, then captures and
+  promotions (MVV-LVA; en passant counts as a pawn capture), then the two killer moves for the ply
+  (quiet moves that recently caused a cutoff there), then quiet moves by a history score (depth
+  squared per cutoff, by side and from/to square). Killers reset each search; history is halved.
+  Same scores and PVs on the benchmark positions, with fewer nodes: Ruy Lopez depth 8 11.05M ->
+  5.37M nodes (7.9 s -> 3.6 s); midgame depth 7 7.22M -> 3.12M (5.9 s -> 1.7 s); kiwipete depth 6
+  unchanged. `perf-results/baseline.csv` is re-recorded.
+
 Elo
 * 6,000-game round robin at 10+0.1 on AWS (anchored to Stockfish 19 at UCI_Elo 1320; about $1.50):
   quiescence (fef8385) 1782; + repetition draws + both speed changes (ae325c7) 1928; + en passant

@@ -33,7 +33,7 @@ public class HashMoveOrderingTest {
         // Reconstruct the move the way the TT would hand it back.
         Move hashMove = Move.buildFrom(target.toLong());
 
-        player().orderHashMoveFirst(moves, hashMove);
+        player().orderMoves(moves, hashMove, 0, 0);
 
         assertThat(moves.get(0).getFrom()).isEqualTo(target.getFrom());
         assertThat(moves.get(0).getTo()).isEqualTo(target.getTo());
@@ -48,7 +48,7 @@ public class HashMoveOrderingTest {
         // a1a8 is not a legal move from the starting position (collision / foreign entry)
         Move foreign = new Move(Piece.WHITE_QUEEN, "a1", "a8", false);
 
-        player().orderHashMoveFirst(moves, foreign);
+        player().orderMoves(moves, foreign, 0, 0);
 
         assertThat(moves).containsExactlyElementsOf(before);
     }

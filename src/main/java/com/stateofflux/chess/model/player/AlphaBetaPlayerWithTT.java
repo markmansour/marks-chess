@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
 import java.lang.invoke.MethodHandles;
+import com.stateofflux.chess.model.pieces.Piece;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -42,6 +43,17 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
 
     private boolean useTranspositionTable = true;
 
+    // Quiet-move ordering. Killers: per ply, the last two quiet moves that caused a beta cutoff there.
+    // History: per side and from/to square, how often (weighted by depth squared) a quiet move cut off.
+    private final Move[][] killers = new Move[MAX_PLY + 1][2];
+    private final int[][][] history = new int[2][64][64];
+
+    // Ordering bands: hash move, then captures and promotions, then killers, then quiet moves by history.
+    private static final int HASH_MOVE_SCORE = 1 << 30;
+    private static final int TACTICAL_SCORE = 1 << 28;
+    private static final int KILLER_SCORE = 1 << 27;
+    private static final int HISTORY_MAX = 1 << 26;
+
     public AlphaBetaPlayerWithTT(PlayerColor color, Evaluator evaluator) {
         this(color, evaluator, DEFAULT_TIME_ALLOCATION);
     }
@@ -57,14 +69,6 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         tableHits = 0;
         timer = Timer.create(timeAllocatedForPlayer, clock);
         timedOut = false;
-    }
-
-    @Override
-    protected Comparator<Move> getComparator() {
-        if (this.moveComparator == null)
-            this.moveComparator = new MvvLvaMoveComparator();
-
-        return moveComparator;
     }
 
     // in Nanos.
@@ -98,6 +102,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         reset();
         timeCheckCounter = 0;
         timedOut = false;
+        ageQuietMoveOrdering();
 
         // A single legal move needs no search.
         MoveList<Move> rootMoves = game.generateMoves();
@@ -307,14 +312,13 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             return terminalScore;
         }
 
-        moves.sort(getComparator());
-
         // Hash-move ordering: search the transposition table's stored best move first. This is the
         // main payoff of the TT for move ordering. Matching against the generated move list also
         // validates the move, so a garbage move from a key collision is simply ignored. The toggle
         // exists so the gain can be measured A/B in a single process.
-        if (hashMoveOrdering && existingEntry != null)
-            orderHashMoveFirst(moves, existingEntry.getBestMove());
+        Move hashMove = hashMoveOrdering && existingEntry != null ? existingEntry.getBestMove() : null;
+        int side = game.getActivePlayerColor().isWhite() ? 0 : 1;
+        orderMoves(moves, hashMove, ply, side);
 
         int value = Evaluator.MIN_VALUE;
         List<Move> bestVariation = null;
@@ -350,8 +354,11 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
 
             alpha = Math.max(alpha, value);
 
-            if (alpha >= beta)
+            if (alpha >= beta) {
+                if (!move.isCapture() && !move.isPromoting())
+                    recordQuietCutoff(move, ply, side, depth);
                 break;  // Alpha-beta cutoff
+            }
         }
 
         principalVariation.clear();
@@ -431,6 +438,88 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         return (victim + promotion) * 10 - MvvLvaMoveComparator.pieceToValue(m.getPiece()) / 10;
     }
 
+    /**
+     * Orders moves for the main search: the hash move, then captures and promotions (most valuable
+     * victim, then least valuable attacker), then the two killers for this ply, then quiet moves by
+     * history score. Stable, so equal scores keep generation order.
+     */
+    void orderMoves(MoveList<Move> moves, Move hashMove, int ply, int side) {
+        int n = moves.size();
+        Move[] ms = new Move[n];
+        int[] scores = new int[n];
+        Move[] plyKillers = killers[Math.min(ply, MAX_PLY)];
+        for (int i = 0; i < n; i++) {
+            Move m = moves.get(i);
+            ms[i] = m;
+            if (hashMove != null && sameMove(m, hashMove)) scores[i] = HASH_MOVE_SCORE;
+            else if (m.isCapture() || m.isPromoting()) scores[i] = TACTICAL_SCORE + tacticalOrder(m);
+            else if (sameMove(m, plyKillers[0])) scores[i] = KILLER_SCORE + 1;
+            else if (sameMove(m, plyKillers[1])) scores[i] = KILLER_SCORE;
+            else scores[i] = history[side][m.getFrom()][m.getTo()];
+        }
+        // Insertion sort, descending and stable: lists are short.
+        for (int i = 1; i < n; i++) {
+            Move m = ms[i];
+            int sc = scores[i];
+            int j = i - 1;
+            while (j >= 0 && scores[j] < sc) {
+                ms[j + 1] = ms[j];
+                scores[j + 1] = scores[j];
+                j--;
+            }
+            ms[j + 1] = m;
+            scores[j + 1] = sc;
+        }
+        for (int i = 0; i < n; i++)
+            moves.set(i, ms[i]);
+    }
+
+    /**
+     * MVV-LVA for captures (victim x 100 + 20,000 / attacker), plus the promoted piece's value. An en
+     * passant capture's victim isn't recorded until the move is made; it is always a pawn.
+     */
+    static int tacticalOrder(Move m) {
+        int score = 0;
+        if (m.isCapture()) {
+            Piece captured = m.getCapturePiece();
+            int victim = captured == null || captured.isEmpty() ? 100 : MvvLvaMoveComparator.pieceToValue(captured);
+            score += victim * 100 + 20_000 / MvvLvaMoveComparator.pieceToValue(m.getPiece());
+        }
+        if (m.isPromoting())
+            score += MvvLvaMoveComparator.pieceToValue(m.getPromotionPiece()) * 100;
+        return score;
+    }
+
+    private static boolean sameMove(Move m, Move other) {
+        return other != null && m.getFrom() == other.getFrom() && m.getTo() == other.getTo()
+            && m.getPromotionPiece() == other.getPromotionPiece();
+    }
+
+    private void recordQuietCutoff(Move move, int ply, int side, int depth) {
+        Move[] plyKillers = killers[Math.min(ply, MAX_PLY)];
+        if (!sameMove(move, plyKillers[0])) {
+            plyKillers[1] = plyKillers[0];
+            plyKillers[0] = move;
+        }
+        int[] row = history[side][move.getFrom()];
+        row[move.getTo()] += depth * depth;
+        if (row[move.getTo()] >= HISTORY_MAX)
+            ageHistory();
+    }
+
+    /** Called at the start of each search: killers are position-specific; history is halved. */
+    private void ageQuietMoveOrdering() {
+        for (Move[] k : killers) { k[0] = null; k[1] = null; }
+        ageHistory();
+    }
+
+    private void ageHistory() {
+        for (int[][] bySide : history)
+            for (int[] row : bySide)
+                for (int to = 0; to < 64; to++)
+                    row[to] >>= 1;
+    }
+
     /** Counts a node and, every TIME_CHECK_INTERVAL nodes, reads the clock. */
     private void countNode() {
         nodesVisited++;
@@ -446,24 +535,6 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     /** Test hook: disable every transposition-table probe and store (and so hash-move ordering). */
     void setUseTranspositionTable(boolean enabled) {
         this.useTranspositionTable = enabled;
-    }
-
-    /**
-     * Moves the transposition table's stored best move to the front of {@code moves} so it is
-     * searched first. The move is identified by its from/to/promotion; if no legal move matches
-     * (e.g. the entry came from a colliding position) the list is left unchanged.
-     */
-    void orderHashMoveFirst(MoveList<Move> moves, Move hashMove) {
-        for (int i = 1; i < moves.size(); i++) {
-            Move m = moves.get(i);
-            if (m.getFrom() == hashMove.getFrom()
-                && m.getTo() == hashMove.getTo()
-                && m.getPromotionPiece() == hashMove.getPromotionPiece()) {
-                moves.remove(i);
-                moves.add(0, m);
-                return;
-            }
-        }
     }
 
     private void updateTranspositionTable(Game game, int value, Move best, int alphaOrig, int beta, int depth, int ply) {
