@@ -19,9 +19,9 @@ public class KingMoves implements PieceMovesInterface {
         for (int i = 0; i < 64; i++) {
             long start = 1L << i;
 
-            long attackBb = (((start << 7L) | (start >>> 9L) | (start >>> 1L)) & (~Board.FILE_H)) |
-                (((start << 9L) | (start >>> 7L) | (start << 1L)) & (~Board.FILE_A)) |
-                ((start >>> 8L) | (start << 8L));
+            long attackBb = (((start << Board.ANTI_DIAGONAL_STEP) | (start >>> Board.DIAGONAL_STEP) | (start >>> Board.FILE_STEP)) & (~Board.FILE_H)) |
+                (((start << Board.DIAGONAL_STEP) | (start >>> Board.ANTI_DIAGONAL_STEP) | (start << Board.FILE_STEP)) & (~Board.FILE_A)) |
+                ((start >>> Board.RANK_STEP) | (start << Board.RANK_STEP));
 
             KING_MOVES[i] = attackBb;
         }

@@ -19,6 +19,16 @@ public class Game {
     private static final int MOVE_LIST_CAPACITY = 220;
     /** The 50-move rule, in halfmoves: a draw once this many pass without a capture or pawn move. */
     public static final int FIFTY_MOVE_RULE_HALFMOVES = 100;
+    /** A position can recur no sooner than this many plies later (each side moves out and back). */
+    private static final int MIN_REPETITION_PLIES = 4;
+    /** Positions with the same side to move are this many plies apart. */
+    private static final int PLIES_PER_MOVE = 2;
+    /** Threefold repetition: the current position plus this many earlier occurrences. */
+    private static final int THREEFOLD_EARLIER_OCCURRENCES = 2;
+    private static final int INITIAL_HISTORY_CAPACITY = 64;
+    private static final int TACTICAL_MOVE_LIST_CAPACITY = 32;
+    /** UCI notation for a null move. */
+    private static final String UCI_NULL_MOVE = "0000";
 
 
     protected final Board board;
@@ -38,15 +48,15 @@ public class Game {
      * scalar state from before the move.
      */
     private int historySize = 0;
-    private Move[] historyMove = new Move[64];
-    private int[] historyJournalMark = new int[64];
-    private int[] historyEnPassant = new int[64];
-    private int[] historyCastling = new int[64];
-    private int[] historyHalfmove = new int[64];
-    private int[] historyFullmove = new int[64];
-    private long[] historyHash = new long[64];
-    private boolean[] historyCheck = new boolean[64];
-    private int[] historyRepetitionFloor = new int[64];
+    private Move[] historyMove = new Move[INITIAL_HISTORY_CAPACITY];
+    private int[] historyJournalMark = new int[INITIAL_HISTORY_CAPACITY];
+    private int[] historyEnPassant = new int[INITIAL_HISTORY_CAPACITY];
+    private int[] historyCastling = new int[INITIAL_HISTORY_CAPACITY];
+    private int[] historyHalfmove = new int[INITIAL_HISTORY_CAPACITY];
+    private int[] historyFullmove = new int[INITIAL_HISTORY_CAPACITY];
+    private long[] historyHash = new long[INITIAL_HISTORY_CAPACITY];
+    private boolean[] historyCheck = new boolean[INITIAL_HISTORY_CAPACITY];
+    private int[] historyRepetitionFloor = new int[INITIAL_HISTORY_CAPACITY];
     // Repetition scans stop at this history index: a null move (a pass) is not a legal move, so
     // positions before it must not count as repeats of positions after it.
     private int repetitionFloor = 0;
@@ -277,7 +287,7 @@ public class Game {
      */
     public MoveList<Move> generateTacticalMoves() {
         PlayerColor us = getActivePlayerColor();
-        MoveList<Move> playerMoves = new MoveList<>(new ArrayList<>(32));
+        MoveList<Move> playerMoves = new MoveList<>(new ArrayList<>(TACTICAL_MOVE_LIST_CAPACITY));
         board.tacticalMoves(playerMoves, us);
         cleanUpMoves(playerMoves, us);
         return playerMoves;
@@ -328,8 +338,8 @@ public class Game {
             }
             long pawns = board.getPawns(us) & unpinned;
             long pawnMoves = us.isWhite()
-                ? ((pawns << 8) & ~occupied) | ((pawns << 7) & ~Board.FILE_H & opponent) | ((pawns << 9) & ~Board.FILE_A & opponent)
-                : ((pawns >>> 8) & ~occupied) | ((pawns >>> 9) & ~Board.FILE_H & opponent) | ((pawns >>> 7) & ~Board.FILE_A & opponent);
+                ? ((pawns << Board.RANK_STEP) & ~occupied) | ((pawns << Board.ANTI_DIAGONAL_STEP) & ~Board.FILE_H & opponent) | ((pawns << Board.DIAGONAL_STEP) & ~Board.FILE_A & opponent)
+                : ((pawns >>> Board.RANK_STEP) & ~occupied) | ((pawns >>> Board.DIAGONAL_STEP) & ~Board.FILE_H & opponent) | ((pawns >>> Board.ANTI_DIAGONAL_STEP) & ~Board.FILE_A & opponent);
             if (pawnMoves != 0)
                 return true;
         }
@@ -689,7 +699,7 @@ public class Game {
 
         for(int i = 0; i < historySize; i++) {
             if(i % 2 == 0) sb.append((i / 2) + 1).append(". ");
-            sb.append(historyMove[i] == null ? "0000" : historyMove[i].toLongSan()).append(" ");   // 0000: a null move
+            sb.append(historyMove[i] == null ? UCI_NULL_MOVE : historyMove[i].toLongSan()).append(" ");
         }
 
         return sb.toString();
@@ -917,15 +927,15 @@ public class Game {
     // 3-fold repetition
     // https://en.wikipedia.org/wiki/Threefold_repetition
     public boolean isRepetition() {
-        int n = 2;
+        int n = THREEFOLD_EARLIER_OCCURRENCES;
         long[] temp = historyHash;  // only the first historySize slots are live
         int length = historySize;
-        if (length > 3) {
+        if (length >= MIN_REPETITION_PLIES) {
             long lastKey = getZobristKey();
             int rep = 0;
 
             // looking for two other matches in the history, moving in reverse order, and only looking at moves for the same color (-2).
-            for(int x = length - 4; x >= repetitionFloor; x -= 2) {   // not past a null move
+            for(int x = length - MIN_REPETITION_PLIES; x >= repetitionFloor; x -= PLIES_PER_MOVE) {   // not past a null move
                 if(temp[x] == lastKey && ++rep >= n)
                     return true;
             }
@@ -945,7 +955,7 @@ public class Game {
         // historyHash[x] is the position before move x, i.e. (historySize - x) plies ago. Positions older
         // than the halfmove clock are separated from this one by an irreversible move.
         int oldest = Math.max(repetitionFloor, historySize - movesWithoutCaptureOrPawnMove);
-        for (int x = historySize - 4; x >= oldest; x -= 2)
+        for (int x = historySize - MIN_REPETITION_PLIES; x >= oldest; x -= PLIES_PER_MOVE)
             if (historyHash[x] == key)
                 return true;
         return false;

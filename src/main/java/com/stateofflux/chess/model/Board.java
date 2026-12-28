@@ -19,6 +19,13 @@ public class Board {
     public static final long RANK_7 = 0xff000000000000L;
     public static final long RANK_8 = 0xff00000000000000L;
 
+    // Bitboard shift amounts. Square index = rank * 8 + file (a1 = 0, h8 = 63), so shifting left moves
+    // towards rank 8 and shifting right towards rank 1. Mask the wrapped file after a sideways step.
+    public static final int RANK_STEP = 8;            // one rank
+    public static final int FILE_STEP = 1;            // one file
+    public static final int DIAGONAL_STEP = 9;        // a1-h8 direction: << is up-right, >>> is down-left
+    public static final int ANTI_DIAGONAL_STEP = 7;   // h1-a8 direction: << is up-left, >>> is down-right
+
     public static final long FILE_H = 0x8080808080808080L;
     public static final long FILE_G = 0x4040404040404040L;
     public static final long FILE_F = 0x2020202020202020L;
@@ -861,7 +868,7 @@ public class Board {
     }
 
     private void whiteTwoStepsForward(MoveList<Move> playerMoves, long oneStep) {
-        long twoStep = ((oneStep & Board.RANK_3) << 8L) & ~getOccupied();
+        long twoStep = ((oneStep & Board.RANK_3) << RANK_STEP) & ~getOccupied();
         int diff = -16;
 
         for (int dest : Board.bitboardToArray(twoStep)) {
@@ -879,7 +886,7 @@ public class Board {
     }
 
     private void blackTwoStepsForward(MoveList<Move> playerMoves, long oneStep) {
-        long twoStep = ((oneStep & Board.RANK_6) >> 8L) & ~getOccupied();
+        long twoStep = ((oneStep & Board.RANK_6) >> RANK_STEP) & ~getOccupied();
         int diff = 16;
 
         for (int dest : Board.bitboardToArray(twoStep)) {
@@ -897,7 +904,7 @@ public class Board {
     }
 
     private long whitePawnOneStep(MoveList<Move> playerMoves) {
-        long oneStep = (getWhitePawnBoard() << 8L) & ~getOccupied();
+        long oneStep = (getWhitePawnBoard() << RANK_STEP) & ~getOccupied();
         int diff = -8;
         Piece piece = Piece.WHITE_PAWN;
 
@@ -920,7 +927,7 @@ public class Board {
     }
 
     private long blackPawnOneStep(MoveList<Move> playerMoves) {
-        long oneStep = (getBlackPawnBoard() >> 8L) & ~getOccupied();
+        long oneStep = (getBlackPawnBoard() >> RANK_STEP) & ~getOccupied();
         int diff = 8;
         Piece piece = Piece.BLACK_PAWN;
 
@@ -1187,11 +1194,11 @@ public class Board {
             addCaptures(playerMoves, king, KingMoves.KING_MOVES[king] & opponent);
 
         if (color == PlayerColor.WHITE) {
-            addPushPromotions(playerMoves, (getWhitePawnBoard() << 8L) & ~occupied & Board.RANK_8, -8,
+            addPushPromotions(playerMoves, (getWhitePawnBoard() << RANK_STEP) & ~occupied & Board.RANK_8, -RANK_STEP,
                 Piece.WHITE_PAWN, Piece.WHITE_QUEEN, Piece.WHITE_BISHOP, Piece.WHITE_KNIGHT, Piece.WHITE_ROOK);
             whitePawnAttacks(playerMoves);
         } else {
-            addPushPromotions(playerMoves, (getBlackPawnBoard() >> 8L) & ~occupied & Board.RANK_1, 8,
+            addPushPromotions(playerMoves, (getBlackPawnBoard() >> RANK_STEP) & ~occupied & Board.RANK_1, RANK_STEP,
                 Piece.BLACK_PAWN, Piece.BLACK_QUEEN, Piece.BLACK_BISHOP, Piece.BLACK_KNIGHT, Piece.BLACK_ROOK);
             blackPawnAttacks(playerMoves);
         }
@@ -1263,16 +1270,16 @@ public class Board {
         long pawns = getPawns(color);
         long oneStep, twoStep, left, right, lastRank;
         if (white) {
-            oneStep = (pawns << 8L) & empty;
-            twoStep = ((oneStep & ~Board.RANK_8 & Board.RANK_3) << 8L) & empty;
-            left  = (pawns << 7L) & ~Board.FILE_H & targets;
-            right = (pawns << 9L) & ~Board.FILE_A & targets;
+            oneStep = (pawns << RANK_STEP) & empty;
+            twoStep = ((oneStep & ~Board.RANK_8 & Board.RANK_3) << RANK_STEP) & empty;
+            left  = (pawns << ANTI_DIAGONAL_STEP) & ~Board.FILE_H & targets;
+            right = (pawns << DIAGONAL_STEP) & ~Board.FILE_A & targets;
             lastRank = Board.RANK_8;
         } else {
-            oneStep = (pawns >> 8L) & empty;      // signed shift, as blackPawnOneStep uses
-            twoStep = ((oneStep & ~Board.RANK_1 & Board.RANK_6) >> 8L) & empty;
-            left  = (pawns >>> 9L) & ~Board.FILE_H & targets;
-            right = (pawns >>> 7L) & ~Board.FILE_A & targets;
+            oneStep = (pawns >> RANK_STEP) & empty;      // signed shift, as blackPawnOneStep uses
+            twoStep = ((oneStep & ~Board.RANK_1 & Board.RANK_6) >> RANK_STEP) & empty;
+            left  = (pawns >>> DIAGONAL_STEP) & ~Board.FILE_H & targets;
+            right = (pawns >>> ANTI_DIAGONAL_STEP) & ~Board.FILE_A & targets;
             lastRank = Board.RANK_1;
         }
         // Each diagonal separately: two pawns capturing onto one square are two moves.
@@ -1282,8 +1289,11 @@ public class Board {
         return count;
     }
 
+    /** A pawn reaching the last rank can promote to a queen, rook, bishop or knight. */
+    private static final int PROMOTION_CHOICES = 4;
+
     private static int pawnMoveCount(long destinations, long lastRank) {
-        return Long.bitCount(destinations & ~lastRank) + 4 * Long.bitCount(destinations & lastRank);
+        return Long.bitCount(destinations & ~lastRank) + PROMOTION_CHOICES * Long.bitCount(destinations & lastRank);
     }
 
     private long rookCaptures(PlayerColor pc, int targetLocation) {

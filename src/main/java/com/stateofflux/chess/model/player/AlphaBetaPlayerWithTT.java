@@ -51,6 +51,12 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     static final int LMR_DEEP_DEPTH = 6;
     /** Null-move pruning applies from this remaining depth up. */
     static final int NULL_MOVE_MIN_DEPTH = 3;
+    /** The null-move search is NULL_MOVE_REDUCTION plies shallower, or NULL_MOVE_DEEP_REDUCTION above NULL_MOVE_DEEP_DEPTH. */
+    static final int NULL_MOVE_REDUCTION = 2;
+    static final int NULL_MOVE_DEEP_REDUCTION = 3;
+    static final int NULL_MOVE_DEEP_DEPTH = 6;
+    /** Score of a drawn position: repetition, the 50-move rule, or stalemate. */
+    static final int DRAW_SCORE = 0;
     /** Scores at or beyond this are mate scores (mate within MAX_PLY plies). */
     static final int MATE_THRESHOLD = Evaluator.MATE_VALUE - MAX_PLY;
 
@@ -58,13 +64,19 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
 
     // Quiet-move ordering. Killers: per ply, the last two quiet moves that caused a beta cutoff there.
     // History: per side and from/to square, how often (weighted by depth squared) a quiet move cut off.
-    private final Move[][] killers = new Move[MAX_PLY + 1][2];
-    private final int[][][] history = new int[2][64][64];
+    static final int WHITE_SIDE = 0;
+    static final int BLACK_SIDE = 1;
+    private static final int SIDES = 2;
+    private static final int SQUARES = 64;
+    private static final int KILLERS_PER_PLY = 2;
+    private final Move[][] killers = new Move[MAX_PLY + 1][KILLERS_PER_PLY];
+    private final int[][][] history = new int[SIDES][SQUARES][SQUARES];
 
     // Ordering bands: hash move, then captures and promotions, then killers, then quiet moves by history.
     private static final int HASH_MOVE_SCORE = 1 << 30;
     private static final int TACTICAL_SCORE = 1 << 28;
     private static final int KILLER_SCORE = 1 << 27;
+    private static final int PRIMARY_KILLER_SCORE = KILLER_SCORE + 1;   // the newer killer first
     private static final int HISTORY_MAX = 1 << 26;
 
     public AlphaBetaPlayerWithTT(PlayerColor color, Evaluator evaluator) {
@@ -159,7 +171,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
                 depth,
                 score,
                 getNodesVisited(),
-                getNodesVisited() * 1000L / (TimeUnit.NANOSECONDS.toMillis(timer.incrementTimeUsed()) + 1),
+                nodesPerSecond(),
                 tt.getHashfull(),
                 TimeUnit.NANOSECONDS.toMillis(timer.incrementTimeUsed()),
                 currentVariation.stream().map(Move::toLongSan).collect(Collectors.joining(" "))
@@ -170,7 +182,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
                 depth,
                 score,
                 getNodesVisited(),
-                getNodesVisited() * 1000L / (TimeUnit.NANOSECONDS.toMillis(timer.incrementTimeUsed()) + 1),
+                nodesPerSecond(),
                 tt.getHashfull(),
                 TimeUnit.NANOSECONDS.toMillis(timer.incrementTimeUsed()),
                 currentVariation.stream().map(Move::toLongSan).collect(Collectors.joining(" "))
@@ -269,7 +281,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             // Checkmate on the 100th halfmove beats the 50-move rule. (A repeated position can't be mate.)
             if (game.isChecked() && game.getHalfMoveClock() >= Game.FIFTY_MOVE_RULE_HALFMOVES && game.generateMoves().isEmpty())
                 return -(Evaluator.MATE_VALUE - ply);
-            return 0;
+            return DRAW_SCORE;
         }
 
         // ply is the distance from the root of this search. It is used for mate-distance bookkeeping
@@ -316,7 +328,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         // scores, and not without pieces (in pawn endings zugzwang makes passing look too good).
         if (nullMoveAllowed && ply > 0 && depth >= NULL_MOVE_MIN_DEPTH && !game.isChecked()
             && beta < MATE_THRESHOLD && game.hasNonPawnMaterial() && evaluate(game, ply) >= beta) {
-            int reduction = depth > 6 ? 3 : 2;
+            int reduction = depth > NULL_MOVE_DEEP_DEPTH ? NULL_MOVE_DEEP_REDUCTION : NULL_MOVE_REDUCTION;
             game.makeNullMove();
             countNode();
             int score = -alphaBeta(game, depth - 1 - reduction, -beta, -beta + 1, ply + 1, new ArrayList<>(), false);
@@ -336,7 +348,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         // mates are preferred, rather than handing it to the material evaluator.
         if (moves.isEmpty()) {
             principalVariation.clear();
-            int terminalScore = game.isChecked() ? -(Evaluator.MATE_VALUE - ply) : 0;
+            int terminalScore = game.isChecked() ? -(Evaluator.MATE_VALUE - ply) : DRAW_SCORE;
 
             xml.atDebug().log("<evaluate player=\"{}\" depth-remaining=\"{}\" alpha=\"{}\" beta=\"{}\" move=\"{}\" score=\"{}\"/>",
                 game.getActivePlayerColor(),
@@ -355,7 +367,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         // validates the move, so a garbage move from a key collision is simply ignored. The toggle
         // exists so the gain can be measured A/B in a single process.
         Move hashMove = hashMoveOrdering && existingEntry != null ? existingEntry.getBestMove() : null;
-        int side = game.getActivePlayerColor().isWhite() ? 0 : 1;
+        int side = game.getActivePlayerColor().isWhite() ? WHITE_SIDE : BLACK_SIDE;
         orderMoves(moves, hashMove, ply, side);
 
         int value = Evaluator.MIN_VALUE;
@@ -454,7 +466,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             // Stalemate first: the stand-pat score below would otherwise hide it. Usually settled by one
             // safe king step.
             if (!game.hasLegalMove())
-                return 0;
+                return DRAW_SCORE;
             // Stand pat before generating moves: most leaves cut off here.
             best = evaluate(game, ply);
             if (best >= beta || ply >= MAX_PLY || timedOut)
@@ -495,12 +507,17 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         return best;
     }
 
+    // Quiescence ordering: material gained dominates; the attacker's value breaks ties.
+    private static final int QUIESCENCE_GAIN_WEIGHT = 10;
+    private static final int QUIESCENCE_ATTACKER_DIVISOR = 10;
+
     /** MVV-LVA with en passant (victim: a pawn) and promotions ranked by the promoted piece. */
     static int quiescenceOrder(Move m, int epTarget) {
         int victim = m.isCapture() ? MvvLvaMoveComparator.pieceToValue(m.getCapturePiece())
-            : m.isEnPassantCapture(epTarget) ? 100 : 0;
+            : m.isEnPassantCapture(epTarget) ? MvvLvaMoveComparator.PAWN_VALUE : 0;
         int promotion = m.isPromoting() ? MvvLvaMoveComparator.pieceToValue(m.getPromotionPiece()) : 0;
-        return (victim + promotion) * 10 - MvvLvaMoveComparator.pieceToValue(m.getPiece()) / 10;
+        return (victim + promotion) * QUIESCENCE_GAIN_WEIGHT
+            - MvvLvaMoveComparator.pieceToValue(m.getPiece()) / QUIESCENCE_ATTACKER_DIVISOR;
     }
 
     /**
@@ -518,7 +535,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             ms[i] = m;
             if (hashMove != null && sameMove(m, hashMove)) scores[i] = HASH_MOVE_SCORE;
             else if (m.isCapture() || m.isPromoting()) scores[i] = TACTICAL_SCORE + tacticalOrder(m);
-            else if (sameMove(m, plyKillers[0])) scores[i] = KILLER_SCORE + 1;
+            else if (sameMove(m, plyKillers[0])) scores[i] = PRIMARY_KILLER_SCORE;
             else if (sameMove(m, plyKillers[1])) scores[i] = KILLER_SCORE;
             else scores[i] = history[side][m.getFrom()][m.getTo()];
         }
@@ -540,19 +557,25 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     }
 
     /**
-     * MVV-LVA for captures (victim x 100 + 20,000 / attacker), plus the promoted piece's value. An en
-     * passant capture's victim isn't recorded until the move is made; it is always a pawn.
+     * MVV-LVA for captures, plus the promoted piece's value on the same victim scale. An en passant
+     * capture's victim isn't recorded until the move is made; it is always a pawn.
      */
     static int tacticalOrder(Move m) {
         int score = 0;
         if (m.isCapture()) {
             Piece captured = m.getCapturePiece();
-            int victim = captured == null || captured.isEmpty() ? 100 : MvvLvaMoveComparator.pieceToValue(captured);
-            score += victim * 100 + 20_000 / MvvLvaMoveComparator.pieceToValue(m.getPiece());
+            int victim = captured == null || captured.isEmpty()
+                ? MvvLvaMoveComparator.PAWN_VALUE : MvvLvaMoveComparator.pieceToValue(captured);
+            score += MvvLvaMoveComparator.mvvLva(victim, m.getPiece());
         }
         if (m.isPromoting())
-            score += MvvLvaMoveComparator.pieceToValue(m.getPromotionPiece()) * 100;
+            score += MvvLvaMoveComparator.pieceToValue(m.getPromotionPiece()) * MvvLvaMoveComparator.VICTIM_WEIGHT;
         return score;
+    }
+
+    private long nodesPerSecond() {
+        long millis = TimeUnit.NANOSECONDS.toMillis(timer.incrementTimeUsed());
+        return getNodesVisited() * TimeUnit.SECONDS.toMillis(1) / (millis + 1);   // +1: no divide by zero
     }
 
     private static boolean sameMove(Move m, Move other) {
@@ -581,7 +604,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     private void ageHistory() {
         for (int[][] bySide : history)
             for (int[] row : bySide)
-                for (int to = 0; to < 64; to++)
+                for (int to = 0; to < SQUARES; to++)
                     row[to] >>= 1;
     }
 

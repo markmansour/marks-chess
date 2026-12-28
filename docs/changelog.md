@@ -35,6 +35,11 @@ Search
   depth 8 1.03M -> 104k (0.9 s -> 0.2 s; best move a4b3 -> b1c3, score -5 -> -6); kiwipete depth 6
   588k -> 147k (0.36 s -> 0.16 s); midgame depth 7 1.35M -> 203k (0.72 s -> 0.21 s), same scores
   and PVs. `perf-results/baseline.csv` is re-recorded.
+* Named constants replace magic numbers in the search, move ordering, repetition checks and
+  bitboard code: piece values and `mvvLva()` in `MvvLvaMoveComparator`, reduction depths and
+  `DRAW_SCORE` in `AlphaBetaPlayerWithTT`, repetition distances in `Game`, and direction shifts
+  (`Board.RANK_STEP`, `FILE_STEP`, `DIAGONAL_STEP`, `ANTI_DIAGONAL_STEP`). No behaviour change:
+  node counts are identical.
 
 Elo
 * 6,000-game round robin at 10+0.1 on AWS (anchored to Stockfish 19 at UCI_Elo 1320; about $1.50):

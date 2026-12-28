@@ -50,9 +50,9 @@ public class PawnMoves implements PieceMovesInterface {
         // blocked
         mask = Board.FILE_A;
         for(int i = 0; i < 8; i++) {
-            if(isWhite && (pawns & mask) != 0 && (otherPawns & mask) != 0 && (((pawns & mask) << 8) & otherPawns) != 0)
+            if(isWhite && (pawns & mask) != 0 && (otherPawns & mask) != 0 && (((pawns & mask) << Board.RANK_STEP) & otherPawns) != 0)
                 dsi++;
-            if(!isWhite && (pawns & mask) != 0 && (otherPawns & mask) != 0 && (((pawns & mask) >> 8) & otherPawns) != 0)
+            if(!isWhite && (pawns & mask) != 0 && (otherPawns & mask) != 0 && (((pawns & mask) >> Board.RANK_STEP) & otherPawns) != 0)
                 dsi++;
 
             mask <<= 1L;
@@ -76,8 +76,8 @@ public class PawnMoves implements PieceMovesInterface {
         for(int location = 0; location < 64; location++) {
             long start = 1L << location;
 
-            long white = ((start << 9L) & ~Board.FILE_A) | ((start << 7L) & ~Board.FILE_H);
-            long black = ((start >>> 9L) & ~Board.FILE_H) | ((start >>> 7L) & ~Board.FILE_A);
+            long white = ((start << Board.DIAGONAL_STEP) & ~Board.FILE_A) | ((start << Board.ANTI_DIAGONAL_STEP) & ~Board.FILE_H);
+            long black = ((start >>> Board.DIAGONAL_STEP) & ~Board.FILE_H) | ((start >>> Board.ANTI_DIAGONAL_STEP) & ~Board.FILE_A);
 
             PAWN_ATTACKS[0][location] = white;
             PAWN_ATTACKS[1][location] = black;
@@ -100,10 +100,10 @@ public class PawnMoves implements PieceMovesInterface {
 
         // one step forward
         pawns = board.getWhitePawnBoard() & (1L << location);
-        oneStep = (pawns << 8L) & ~occupiedBoard;
+        oneStep = (pawns << Board.RANK_STEP) & ~occupiedBoard;
 
         // two steps forward
-        twoStep = ((oneStep & Board.RANK_3) << 8L) & ~occupiedBoard;
+        twoStep = ((oneStep & Board.RANK_3) << Board.RANK_STEP) & ~occupiedBoard;
 
         nonCaptureMoves = oneStep | twoStep;
 
@@ -121,10 +121,10 @@ public class PawnMoves implements PieceMovesInterface {
 
         // one step forward
         pawns = board.getBlackPawnBoard() & (1L << location);
-        oneStep = (pawns >> 8L) & ~occupiedBoard;
+        oneStep = (pawns >> Board.RANK_STEP) & ~occupiedBoard;
 
         // two steps forward
-        twoStep = ((oneStep & Board.RANK_6) >> 8L) & ~occupiedBoard;
+        twoStep = ((oneStep & Board.RANK_6) >> Board.RANK_STEP) & ~occupiedBoard;
 
         nonCaptureMoves = oneStep | twoStep;
 

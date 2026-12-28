@@ -1,15 +1,15 @@
 package com.stateofflux.chess.model;
 
 public enum Direction {
-    UP(8),
-    DOWN(-8),
-    LEFT(-1),
-    RIGHT(1),
+    UP(Board.RANK_STEP),
+    DOWN(-Board.RANK_STEP),
+    LEFT(-Board.FILE_STEP),
+    RIGHT(Board.FILE_STEP),
 
-    UP_LEFT(7),
-    UP_RIGHT(9),
-    DOWN_LEFT(-9),
-    DOWN_RIGHT(-7);
+    UP_LEFT(Board.ANTI_DIAGONAL_STEP),
+    UP_RIGHT(Board.DIAGONAL_STEP),
+    DOWN_LEFT(-Board.DIAGONAL_STEP),
+    DOWN_RIGHT(-Board.ANTI_DIAGONAL_STEP);
 
     private final int distance;
 
@@ -43,7 +43,7 @@ public enum Direction {
     static long moveBoardWest(long board, int n) {
         long newBoard = board;
         for (int i = 0; i < n; i++) {
-            newBoard = ((newBoard >> 1) & (~Board.FILE_H));
+            newBoard = ((newBoard >> Board.FILE_STEP) & (~Board.FILE_H));
         }
 
         return newBoard;
@@ -52,7 +52,7 @@ public enum Direction {
     static long moveBoardEast(long board, int n) {
         long newBoard = board;
         for (int i = 0; i < n; i++) {
-            newBoard = ((newBoard << 1) & (~Board.FILE_A));
+            newBoard = ((newBoard << Board.FILE_STEP) & (~Board.FILE_A));
         }
 
         return newBoard;
