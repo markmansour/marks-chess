@@ -11,6 +11,12 @@ Search
   Same scores and PVs on the benchmark positions, with fewer nodes: Ruy Lopez depth 8 11.05M ->
   5.37M nodes (7.9 s -> 3.6 s); midgame depth 7 7.22M -> 3.12M (5.9 s -> 1.7 s); kiwipete depth 6
   unchanged. `perf-results/baseline.csv` is re-recorded.
+* Principal variation search. After the first move, moves are searched with a null window around
+  alpha to prove they are no better; one that beats alpha (but not beta) is searched again with the
+  full window. Exact: scores and PVs are unchanged, and a new test checks the search score against
+  a plain full-width negamax. Nodes vs killer/history ordering: Ruy Lopez depth 8 5.37M -> 3.48M
+  (3.6 s -> 2.5 s); kiwipete depth 6 911k -> 585k (0.55 s -> 0.36 s); midgame depth 7 3.12M ->
+  2.73M (1.7 s -> 1.5 s).
 
 Elo
 * 6,000-game round robin at 10+0.1 on AWS (anchored to Stockfish 19 at UCI_Elo 1320; about $1.50):

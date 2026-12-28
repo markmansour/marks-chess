@@ -111,6 +111,32 @@ class SearchCorrectnessTest {
         assertThat(p.quiesce(g, Evaluator.MIN_VALUE, Evaluator.MIN_VALUE + 1, 1)).isZero();
     }
 
+    /**
+     * PVS and the alpha-beta cutoffs are exact: the search score equals a plain full-width negamax
+     * (no window, no table, no ordering), sharing only quiescence at the leaves.
+     */
+    @ParameterizedTest @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    void searchScoreEqualsFullWidthNegamax(int i) {
+        int depth = 3;
+        Game g = new Game(FENS[i]);
+        AlphaBetaPlayerWithTT p = player(g, depth);
+        assertThat(plainScore(g, depth)).isEqualTo(negamax(p, g, depth, 0));
+    }
+
+    private static int negamax(AlphaBetaPlayerWithTT p, Game g, int depth, int ply) {
+        if (ply > 0 && g.isDrawForSearch()) return 0;
+        if (depth == 0) return p.quiesce(g, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, ply);
+        var moves = g.generateMoves();
+        if (moves.isEmpty()) return g.isChecked() ? -(Evaluator.MATE_VALUE - ply) : 0;
+        int best = Evaluator.MIN_VALUE;
+        for (Move m : moves) {
+            g.move(m);
+            best = Math.max(best, -negamax(p, g, depth - 1, ply + 1));
+            g.undo();
+        }
+        return best;
+    }
+
     private static int plainScore(Game g, int depth) {
         AlphaBetaPlayerWithTT plain = player(g, depth);
         plain.setUseTranspositionTable(false);

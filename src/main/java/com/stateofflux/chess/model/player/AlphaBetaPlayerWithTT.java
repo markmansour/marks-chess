@@ -340,7 +340,19 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
 
             List<Move> childVariation = new ArrayList<>();
 
-            int score = -alphaBeta(game, depth - 1, -beta, -alpha, ply + 1, childVariation);
+            // Principal variation search: the first move (best by ordering) gets the full window; the
+            // rest only need to prove they are no better than alpha, which a null window does cheaply.
+            // One that beats alpha, but not beta, is searched again with the full window for its score.
+            int score;
+            if (evaluatedCount == 0) {
+                score = -alphaBeta(game, depth - 1, -beta, -alpha, ply + 1, childVariation);
+            } else {
+                score = -alphaBeta(game, depth - 1, -alpha - 1, -alpha, ply + 1, childVariation);
+                if (score > alpha && score < beta && !timedOut) {
+                    childVariation.clear();
+                    score = -alphaBeta(game, depth - 1, -beta, -alpha, ply + 1, childVariation);
+                }
+            }
             evaluatedCount++;
             game.undo();
 
