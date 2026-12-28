@@ -41,6 +41,11 @@ Search
   (`Board.RANK_STEP`, `FILE_STEP`, `DIAGONAL_STEP`, `ANTI_DIAGONAL_STEP`). No behaviour change:
   node counts are identical.
 
+Build and tools
+* CI (build, CodeQL, perf) runs on Corretto 27, as the AWS tournament hosts do; the code still
+  compiles to `--release 25`. `remote-bootstrap.sh` installs Corretto 27 unless that exact JDK is
+  present.
+
 Elo
 * 6,000-game round robin at 10+0.1 on AWS (anchored to Stockfish 19 at UCI_Elo 1320; about $1.50):
   quiescence (fef8385) 1782; + repetition draws + both speed changes (ae325c7) 1928; + en passant

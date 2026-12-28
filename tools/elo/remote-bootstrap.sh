@@ -19,8 +19,9 @@ if ! command -v cutechess-cli >/dev/null; then
   fi
 fi
 
-# Amazon Corretto 27 (matches CI).
-if ! command -v java >/dev/null; then
+# Amazon Corretto 27 (matches CI). Install it unless the java on PATH already is Corretto 27: an
+# image with another JDK would otherwise silently change the runtime under test.
+if ! java -version 2>&1 | grep -q 'Corretto-27'; then
   mkdir -p /opt/java
   curl -fsSL https://corretto.aws/downloads/latest/amazon-corretto-27-aarch64-linux-jdk.tar.gz | tar xz -C /opt/java
   ln -sf /opt/java/amazon-corretto-27*/bin/java /usr/local/bin/java
