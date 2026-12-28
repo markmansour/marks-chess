@@ -154,12 +154,10 @@ public class ChessAIEvaluator extends PieceSquareEvaluator {
                 + PIECE_WEIGHTS.get(Piece.KNIGHT_ALGEBRAIC) * (bitCount(b.getWhiteKnightBoard()) - bitCount(b.getBlackKnightBoard()))
                 + PIECE_WEIGHTS.get(Piece.PAWN_ALGEBRAIC) * (bitCount(b.getWhitePawnBoard()) - bitCount(b.getBlackPawnBoard()));
 
+        // No last move: the start of a game, or a null move in search. Neither earns a capture bonus.
         Move lastMove = game.getLastMove();
 
-        if(lastMove == null)
-            return 0;
-
-        if(lastMove.isCapture()) {
+        if(lastMove != null && lastMove.isCapture()) {
             bonus += PIECE_WEIGHTS.get(lastMove.getCapturePiece().getAlgebraicChar()) * sideMoved;
         }
 

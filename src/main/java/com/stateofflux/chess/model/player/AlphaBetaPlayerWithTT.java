@@ -41,6 +41,11 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     /** Quiescence stops extending past this distance from the root and evaluates statically. */
     static final int MAX_PLY = 128;
 
+    /** Null-move pruning applies from this remaining depth up. */
+    static final int NULL_MOVE_MIN_DEPTH = 3;
+    /** Scores at or beyond this are mate scores (mate within MAX_PLY plies). */
+    static final int MATE_THRESHOLD = Evaluator.MATE_VALUE - MAX_PLY;
+
     private boolean useTranspositionTable = true;
 
     // Quiet-move ordering. Killers: per ply, the last two quiet moves that caused a beta cutoff there.
@@ -241,6 +246,12 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
      *    negamax(rootNode, depth, −∞, +∞, 1)
      */
     public int alphaBeta(Game game, int depth, int alpha, int beta, int ply, List<Move> principalVariation) {
+        return alphaBeta(game, depth, alpha, beta, ply, principalVariation, true);
+    }
+
+    /** @param nullMoveAllowed false directly after a null move, so two passes never follow each other. */
+    private int alphaBeta(Game game, int depth, int alpha, int beta, int ply, List<Move> principalVariation,
+                          boolean nullMoveAllowed) {
         int alphaOrig = alpha;
 
         // Repetition or the 50-move rule: a draw. Not at the root, which must return a move. Checked
@@ -289,6 +300,25 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         if (depth == 0) {
             principalVariation.clear();   // quiescence moves are not part of the PV
             return quiesce(game, alpha, beta, ply);
+        }
+
+        // Null-move pruning: if passing (letting the opponent move twice) still leaves us at or above
+        // beta after a reduced search, a real move almost certainly would too, so cut off. Not in
+        // check (passing would be illegal), not at the root, not twice in a row, not near mate
+        // scores, and not without pieces (in pawn endings zugzwang makes passing look too good).
+        if (nullMoveAllowed && ply > 0 && depth >= NULL_MOVE_MIN_DEPTH && !game.isChecked()
+            && beta < MATE_THRESHOLD && game.hasNonPawnMaterial() && evaluate(game, ply) >= beta) {
+            int reduction = depth > 6 ? 3 : 2;
+            game.makeNullMove();
+            countNode();
+            int score = -alphaBeta(game, depth - 1 - reduction, -beta, -beta + 1, ply + 1, new ArrayList<>(), false);
+            game.undoNullMove();
+            if (score >= beta && !timedOut) {
+                principalVariation.clear();
+                // A mate found after a pass is not a proven mate; return a plain cutoff. Not stored in
+                // the transposition table.
+                return score >= MATE_THRESHOLD ? beta : score;
+            }
         }
 
         MoveList<Move> moves = game.generateMoves();
@@ -345,12 +375,12 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             // One that beats alpha, but not beta, is searched again with the full window for its score.
             int score;
             if (evaluatedCount == 0) {
-                score = -alphaBeta(game, depth - 1, -beta, -alpha, ply + 1, childVariation);
+                score = -alphaBeta(game, depth - 1, -beta, -alpha, ply + 1, childVariation, true);
             } else {
-                score = -alphaBeta(game, depth - 1, -alpha - 1, -alpha, ply + 1, childVariation);
+                score = -alphaBeta(game, depth - 1, -alpha - 1, -alpha, ply + 1, childVariation, true);
                 if (score > alpha && score < beta && !timedOut) {
                     childVariation.clear();
-                    score = -alphaBeta(game, depth - 1, -beta, -alpha, ply + 1, childVariation);
+                    score = -alphaBeta(game, depth - 1, -beta, -alpha, ply + 1, childVariation, true);
                 }
             }
             evaluatedCount++;

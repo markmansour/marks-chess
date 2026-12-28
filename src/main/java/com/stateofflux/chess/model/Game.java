@@ -46,6 +46,10 @@ public class Game {
     private int[] historyFullmove = new int[64];
     private long[] historyHash = new long[64];
     private boolean[] historyCheck = new boolean[64];
+    private int[] historyRepetitionFloor = new int[64];
+    // Repetition scans stop at this history index: a null move (a pass) is not a legal move, so
+    // positions before it must not count as repeats of positions after it.
+    private int repetitionFloor = 0;
 
     // --------------------------- Constructors ---------------------------
 
@@ -559,6 +563,10 @@ public class Game {
     }
 
     public Move undo() {
+        if (historySize > 0 && historyMove[historySize - 1] == null) {   // a null move: undo it properly
+            undoNullMove();
+            return null;
+        }
         int slot = --historySize;
         Move move = historyMove[slot];
         historyMove[slot] = null;  // don't retain the Move
@@ -579,6 +587,55 @@ public class Game {
         return move;
     }
 
+    /**
+     * Null move for search: the side to move passes. Clears the en passant square and flips the side
+     * (both updating the Zobrist key), and sets a repetition floor so positions before the pass are
+     * never matched as repeats. The halfmove clock is unchanged. Must not be called in check; undo
+     * with {@link #undoNullMove()}.
+     */
+    public void makeNullMove() {
+        if (historySize == historyMove.length) growHistory();
+
+        int slot = historySize++;
+        historyMove[slot] = null;
+        historyJournalMark[slot] = board.mark();
+        historyEnPassant[slot] = board.getEnPassantTarget();
+        historyCastling[slot] = board.getCastlingRights();
+        historyHalfmove[slot] = movesWithoutCaptureOrPawnMove;
+        historyFullmove[slot] = fullmoveCounter;
+        historyHash[slot] = board.getZobristKey();
+        historyCheck[slot] = check;
+        historyRepetitionFloor[slot] = repetitionFloor;
+
+        board.clearEnPassantTarget();
+        switchActivePlayer();
+        setActivePlayerIsInCheck();
+        incrementClock();
+        if (getActivePlayerColor().isWhite())
+            fullmoveCounter++;
+        repetitionFloor = historySize;
+    }
+
+    public void undoNullMove() {
+        int slot = --historySize;
+        board.rollback(historyJournalMark[slot]);
+        board.restoreEnPassantTarget(historyEnPassant[slot]);
+        board.restoreCastlingRights(historyCastling[slot]);
+        check = historyCheck[slot];
+        activePlayerColor = activePlayerColor.otherColor();
+        board.forceZobristKey(historyHash[slot]);
+        decrementClock();
+        movesWithoutCaptureOrPawnMove = historyHalfmove[slot];
+        fullmoveCounter = historyFullmove[slot];
+        repetitionFloor = historyRepetitionFloor[slot];
+    }
+
+    /** Whether the side to move has a knight, bishop, rook or queen (null-move zugzwang guard). */
+    public boolean hasNonPawnMaterial() {
+        PlayerColor us = getActivePlayerColor();
+        return (board.getKnights(us) | board.getBishops(us) | board.getRooks(us) | board.getQueens(us)) != 0;
+    }
+
     private void growHistory() {
         int capacity = historyMove.length * 2;
         historyMove = Arrays.copyOf(historyMove, capacity);
@@ -589,6 +646,7 @@ public class Game {
         historyFullmove = Arrays.copyOf(historyFullmove, capacity);
         historyHash = Arrays.copyOf(historyHash, capacity);
         historyCheck = Arrays.copyOf(historyCheck, capacity);
+        historyRepetitionFloor = Arrays.copyOf(historyRepetitionFloor, capacity);
     }
 
     private void update50MoveRule(Move move) {
@@ -631,7 +689,7 @@ public class Game {
 
         for(int i = 0; i < historySize; i++) {
             if(i % 2 == 0) sb.append((i / 2) + 1).append(". ");
-            sb.append(historyMove[i].toLongSan()).append(" ");
+            sb.append(historyMove[i] == null ? "0000" : historyMove[i].toLongSan()).append(" ");   // 0000: a null move
         }
 
         return sb.toString();
@@ -867,7 +925,7 @@ public class Game {
             int rep = 0;
 
             // looking for two other matches in the history, moving in reverse order, and only looking at moves for the same color (-2).
-            for(int x = length - 4; x >= 0; x -= 2) {
+            for(int x = length - 4; x >= repetitionFloor; x -= 2) {   // not past a null move
                 if(temp[x] == lastKey && ++rep >= n)
                     return true;
             }
@@ -886,7 +944,7 @@ public class Game {
         long key = getZobristKey();
         // historyHash[x] is the position before move x, i.e. (historySize - x) plies ago. Positions older
         // than the halfmove clock are separated from this one by an irreversible move.
-        int oldest = Math.max(0, historySize - movesWithoutCaptureOrPawnMove);
+        int oldest = Math.max(repetitionFloor, historySize - movesWithoutCaptureOrPawnMove);
         for (int x = historySize - 4; x >= oldest; x -= 2)
             if (historyHash[x] == key)
                 return true;

@@ -17,6 +17,16 @@ Search
   a plain full-width negamax. Nodes vs killer/history ordering: Ruy Lopez depth 8 5.37M -> 3.48M
   (3.6 s -> 2.5 s); kiwipete depth 6 911k -> 585k (0.55 s -> 0.36 s); midgame depth 7 3.12M ->
   2.73M (1.7 s -> 1.5 s).
+* Null-move pruning. Where the static evaluation is already at or above beta, the side to move
+  passes (`Game.makeNullMove`) and a search reduced by 2 plies (3 above depth 6) checks whether the
+  opponent can do anything about it; if not, the node cuts off. Skipped in check, at the root, right
+  after another null move, near mate scores, and without knights, bishops, rooks or queens
+  (zugzwang). A mate found after a pass returns beta, and null-move cutoffs aren't stored in the
+  transposition table (entries searched below a null move are, as in most engines: each is still a
+  search of its position). Repetition checks (`isDrawForSearch`, `isRepetition`) don't look past a
+  null move, and `ChessAIEvaluator` no longer scores the position after one as a draw. Not exact, but same
+  scores and PVs on the benchmark positions: Ruy Lopez depth 8 3.48M -> 1.03M nodes (2.5 s -> 0.87 s);
+  midgame depth 7 2.73M -> 1.35M (1.45 s -> 0.72 s); kiwipete depth 6 unchanged.
 
 Elo
 * 6,000-game round robin at 10+0.1 on AWS (anchored to Stockfish 19 at UCI_Elo 1320; about $1.50):
