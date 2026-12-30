@@ -24,8 +24,8 @@ class AlphaBetaPlayerWithTTTest {
     private static final int DEPTH_3 = 3;
     private static final int DEPTH_4 = 4;
     private static final int DEPTH_5 = 5;
-    private static final int BYTES_PER_MB = 1024 * 1024;
-    private static final int BYTES_PER_TT_SLOT = 8;
+    private static final int ENTRIES_FOR_16_MB = 524_288;     // largest power of two with entries * 24 bytes <= 16 MB
+    private static final int ENTRIES_FOR_32_MB = 1_048_576;
 
     final static Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -192,11 +192,10 @@ class AlphaBetaPlayerWithTTTest {
         Evaluator evaluator = new SimpleEvaluator();
         AlphaBetaPlayerWithTT player = new AlphaBetaPlayerWithTT(PlayerColor.BLACK, evaluator);
         int initialHashSize = player.getTtHashSize();
-        int mbToEntries = BYTES_PER_MB / BYTES_PER_TT_SLOT;
-        assertThat(initialHashSize).isEqualTo(TranspositionTable.DEFAULT_HASH_SIZE_IN_MB * mbToEntries);
+        assertThat(initialHashSize).isEqualTo(ENTRIES_FOR_16_MB);
         int resizedMb = TranspositionTable.DEFAULT_HASH_SIZE_IN_MB * HASH_RESIZE_FACTOR;  // differs from the default, so the table is rebuilt
         player.setHashInMb(resizedMb);
-        assertThat(player.getTtHashSize()).isEqualTo(resizedMb * mbToEntries);
+        assertThat(player.getTtHashSize()).isEqualTo(ENTRIES_FOR_32_MB);
     }
 
     @Test public void addressBlunder() {

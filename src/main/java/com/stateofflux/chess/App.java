@@ -98,6 +98,10 @@ public class App
         Constructor<?> blackPlayerConstructor = blackPlayerClass.getConstructor(PlayerColor.class, Evaluator.class);
         blackPlayer = (Player) blackPlayerConstructor.newInstance(PlayerColor.BLACK, evaluator);
 
+        // One transposition table for the engine: the UCI Hash option bounds total table memory.
+        if (whitePlayer instanceof AlphaBetaPlayerWithTT white && blackPlayer instanceof AlphaBetaPlayerWithTT black)
+            black.shareTableWith(white);
+
         // give the players a reasonable chance of winning.
         whitePlayer.setSearchDepth(aa.whiteDepth);
         blackPlayer.setSearchDepth(aa.blackDepth);
