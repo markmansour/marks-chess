@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798664523250,
+  "lastUpdate": 1798664529808,
   "repoUrl": "https://github.com/markmansour/marks-chess",
   "entries": {
     "Perft throughput": [
@@ -1246,6 +1246,45 @@ window.BENCHMARK_DATA = {
           {
             "name": "perft epd-suite d4",
             "value": 40083734,
+            "unit": "nodes/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "119617370+markmansour@users.noreply.github.com",
+            "name": "Mark Mansour",
+            "username": "markmansour"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "439bad4855af6c2ce74456866e0851cda8ef0695",
+          "message": "Merge pull request #83 from markmansour/dependabot/github_actions/github/codeql-action-4.39.7\n\nBump github/codeql-action from 4.39.4 to 4.39.7",
+          "timestamp": "2026-12-30T13:01:34-08:00",
+          "tree_id": "6aeaaa679985ed07ce6f42272edb1139c172edd7",
+          "url": "https://github.com/markmansour/marks-chess/commit/439bad4855af6c2ce74456866e0851cda8ef0695"
+        },
+        "date": 1798664529187,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "perft startpos d5",
+            "value": 11421617,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft kiwipete d4",
+            "value": 10837143,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft epd-suite d4",
+            "value": 23555951,
             "unit": "nodes/sec"
           }
         ]
