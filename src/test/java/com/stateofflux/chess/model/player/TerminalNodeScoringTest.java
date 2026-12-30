@@ -14,6 +14,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("UnitTest")
 public class TerminalNodeScoringTest {
+    private static final int SEARCH_DEPTH = 3;
+
 
     @Test public void stalemateTerminalScoresAsZero() {
         // Black to move, no legal moves, not in check -> stalemate (a draw), even though
@@ -22,9 +24,9 @@ public class TerminalNodeScoringTest {
         assertThat(game.isStalemate()).isTrue();
 
         AlphaBetaPlayer player = new AlphaBetaPlayer(PlayerColor.BLACK, new PestoEvaluator());
-        player.setSearchDepth(3);
+        player.setSearchDepth(SEARCH_DEPTH);
 
-        int score = player.alphaBeta(game, 3, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, PlayerColor.BLACK);
+        int score = player.alphaBeta(game, SEARCH_DEPTH, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, PlayerColor.BLACK);
         assertThat(score).isZero();
     }
 
@@ -35,9 +37,9 @@ public class TerminalNodeScoringTest {
         assertThat(game.isCheckmated()).isTrue();
 
         AlphaBetaPlayer player = new AlphaBetaPlayer(PlayerColor.BLACK, new PestoEvaluator());
-        player.setSearchDepth(3);
+        player.setSearchDepth(SEARCH_DEPTH);
 
-        int score = player.alphaBeta(game, 3, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, PlayerColor.BLACK);
+        int score = player.alphaBeta(game, SEARCH_DEPTH, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, PlayerColor.BLACK);
         assertThat(score).isLessThanOrEqualTo(-(Evaluator.MATE_VALUE - player.getSearchDepth()));
     }
 
@@ -55,7 +57,7 @@ public class TerminalNodeScoringTest {
     @Test public void alphaBetaWithTTFindsMateInOne() {
         Game game = new Game("6k1/5ppp/8/8/8/8/8/R6K w - - 0 1");
         AlphaBetaPlayerWithTT player = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, new PestoEvaluator());
-        player.setSearchDepth(3);
+        player.setSearchDepth(SEARCH_DEPTH);
 
         Move move = player.getNextMove(game);
         game.move(move);

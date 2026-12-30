@@ -30,14 +30,20 @@ public enum Piece {
     private final PlayerColor color;
     private final char pieceChar;
 
+    public static final int PIECE_TYPES_PER_SIDE = 6;
+    public static final int COLORED_PIECE_COUNT = 2 * PIECE_TYPES_PER_SIDE;
     public static final int SIZE;
     public static final int[] WHITE_INDEX;
     public static final int[] BLACK_INDEX;
 
     static {
         SIZE = values().length;
-        WHITE_INDEX = new int[] { 0, 1, 2, 3,  4,  5 };
-        BLACK_INDEX = new int[] { 6, 7, 8, 9, 10, 11 };
+        WHITE_INDEX = new int[PIECE_TYPES_PER_SIDE];
+        BLACK_INDEX = new int[PIECE_TYPES_PER_SIDE];
+        for (int i = 0; i < PIECE_TYPES_PER_SIDE; i++) {
+            WHITE_INDEX[i] = i;
+            BLACK_INDEX[i] = PIECE_TYPES_PER_SIDE + i;
+        }
     }
 
     Piece(int index, PlayerColor color, char pieceChar) {

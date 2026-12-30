@@ -1,6 +1,7 @@
 package com.stateofflux.chess.model.pieces;
 
 import com.stateofflux.chess.model.Game;
+import com.stateofflux.chess.model.Square;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,10 @@ import static org.assertj.core.api.Assertions.*;
 
 @Tag("UnitTest")
 public class KingMovesTest {
+    private static final long E1_KING_NON_CAPTURES = 1 << 3L | 1L << 11 | 1L << 12 | 1L << 13 | 1L << 5;
+    private static final int STEPS_AFTER_CASTLING = 3;
+    private static final int STEPS_OUT_OF_CHECK = 3;
+
     private static final Logger LOGGER = LoggerFactory.getLogger(KingMovesTest.class);
 
     @Test
@@ -17,7 +22,7 @@ public class KingMovesTest {
         Game game = new Game();
 
         // starting at position 8, moving up 2 squares should give an answer of 16 | 24.
-        PieceMovesInterface pieceMoves = new KingMoves(game.getBoard(), 4);
+        PieceMovesInterface pieceMoves = new KingMoves(game.getBoard(), Square.E1);
 
         assertThat(pieceMoves.getNonCaptureMoves()).isZero();
         assertThat(pieceMoves.getCaptureMoves()).isZero();
@@ -26,9 +31,9 @@ public class KingMovesTest {
     @Test
     public void movingUpIntoEmptySpace() {
         Game game = new Game("rnbqkbnr/pppp4/4pppp/1B6/3PPPQ1/8/PPP3PP/RNB1K1NR b KQkq -");
-        PieceMovesInterface pieceMoves = new KingMoves(game.getBoard(), 4);
+        PieceMovesInterface pieceMoves = new KingMoves(game.getBoard(), Square.E1);
 
-        assertThat(pieceMoves.getNonCaptureMoves()).isEqualTo(1 << 3L | 1L << 11 | 1L << 12 | 1L << 13 | 1L << 5);
+        assertThat(pieceMoves.getNonCaptureMoves()).isEqualTo(E1_KING_NON_CAPTURES);
         assertThat(pieceMoves.getCaptureMoves()).isZero();
     }
 
@@ -65,12 +70,12 @@ public class KingMovesTest {
         Game game = new Game("4k3/8/8/8/8/8/8/4K2R w K -");
         game.moveLongNotation("e1g1");  // castle king side white
         // black should not be able to move into f file as the castled rook blocks the king from moving into check
-        assertThat(game.generateMoves()).hasSize(3);
+        assertThat(game.generateMoves()).hasSize(STEPS_AFTER_CASTLING);
     }
 
     @Test void kingCantMoveIntoCheck() {
         Game game = new Game("4k3/8/8/8/8/8/8/5RK1 b - -");
-        assertThat(game.generateMoves()).hasSize(3);
+        assertThat(game.generateMoves()).hasSize(STEPS_OUT_OF_CHECK);
     }
 
     @Test void kingCanMoveNearAnotherKing() {

@@ -6,17 +6,26 @@ import static org.assertj.core.api.Assertions.*;
 
 @Tag("UnitTest")
 public class FenStringTest {
+    private static final int H8_INDEX = 63;
+    private static final int E2_INDEX = 12;
+    private static final int OFF_BOARD_INDEX = 64;
+    private static final int NEGATIVE_INDEX = -2;
+    private static final int PARSED_HALFMOVE_CLOCK = 5;
+    private static final int PARSED_FULLMOVE_COUNTER = 10;
+    private static final int MAX_HALFMOVE_CLOCK = 100;
+    private static final int MAX_FULLMOVE_COUNTER = 999;
+
     @Test
     public void locationToAlgebraString() {
         assertThat(FenString.locationToSquare(0)).isEqualTo("a1");
-        assertThat(FenString.locationToSquare(63)).isEqualTo("h8");
+        assertThat(FenString.locationToSquare(H8_INDEX)).isEqualTo("h8");
         assertThatThrownBy(() -> FenString.locationToSquare(-1)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     public void algebraStringToLocation() {
         assertThat(FenString.squareToLocation("a1")).isEqualTo(0);
-        assertThat(FenString.squareToLocation("h8")).isEqualTo(63);
+        assertThat(FenString.squareToLocation("h8")).isEqualTo(H8_INDEX);
         assertThatThrownBy(() -> FenString.squareToLocation("a9")).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -73,22 +82,22 @@ public class FenStringTest {
         assertThat(fs.getFullmoveCounter()).isZero();
 
         fs = new FenString("rnbqkbnr/pppp1ppp/8/4p3/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 5 10");
-        assertThat(fs.getHalfmoveClock()).isEqualTo(5);
-        assertThat(fs.getFullmoveCounter()).isEqualTo(10);
+        assertThat(fs.getHalfmoveClock()).isEqualTo(PARSED_HALFMOVE_CLOCK);
+        assertThat(fs.getFullmoveCounter()).isEqualTo(PARSED_FULLMOVE_COUNTER);
     }
 
     // Testing edge cases for location to square conversion
     @Test
     public void locationToSquareEdgeCases() {
-        assertThatThrownBy(() -> FenString.locationToSquare(64)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> FenString.locationToSquare(-2)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> FenString.locationToSquare(OFF_BOARD_INDEX)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> FenString.locationToSquare(NEGATIVE_INDEX)).isInstanceOf(IllegalArgumentException.class);
     }
 
     // Testing edge cases for square to location conversion with additional characters
     @Test
     public void squareToLocationCheckAndCheckmate() {
-        assertThat(FenString.squareToLocation("e2+")).isEqualTo(12);
-        assertThat(FenString.squareToLocation("e2#")).isEqualTo(12);
+        assertThat(FenString.squareToLocation("e2+")).isEqualTo(E2_INDEX);
+        assertThat(FenString.squareToLocation("e2#")).isEqualTo(E2_INDEX);
         assertThatThrownBy(() -> FenString.squareToLocation("k9+")).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -129,7 +138,7 @@ public class FenStringTest {
 
         // Assuming 999 is a valid maximum for the sake of this example
         FenString fsMax = new FenString("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 100 999");
-        assertThat(fsMax.getHalfmoveClock()).isEqualTo(100);
-        assertThat(fsMax.getFullmoveCounter()).isEqualTo(999);
+        assertThat(fsMax.getHalfmoveClock()).isEqualTo(MAX_HALFMOVE_CLOCK);
+        assertThat(fsMax.getFullmoveCounter()).isEqualTo(MAX_FULLMOVE_COUNTER);
     }
 }

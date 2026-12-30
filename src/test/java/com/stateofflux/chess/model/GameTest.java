@@ -5,7 +5,6 @@ import com.stateofflux.chess.model.player.Evaluator;
 import com.stateofflux.chess.model.player.Player;
 import com.stateofflux.chess.model.player.RandomMovePlayer;
 import com.stateofflux.chess.model.player.SimpleEvaluator;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.slf4j.Logger;
@@ -17,7 +16,19 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 
 @Tag("UnitTest")
+@SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 public class GameTest {
+    private static final int OPENING_MOVE_COUNT = 20;
+    private static final int BLACK_D5_POSITION_MOVE_COUNT = 30;
+    private static final int F6_EN_PASSANT_TARGET = 45;
+    private static final int KING_PINNED_MOVE_COUNT = 19;
+    private static final int PSEUDO_LEGAL_MOVE_COUNT = 47;
+    private static final int LEGAL_MOVE_COUNT = 45;
+    private static final int START_HALF_MOVE_CLOCK = 10;
+    private static final int START_FULL_MOVE_COUNTER = 5;
+    private static final int INCREMENTED_HALF_MOVE_CLOCK = 11;
+    private static final int RESTORED_HALF_MOVE_CLOCK = 7;
+
     private static final Logger LOGGER = LoggerFactory.getLogger(GameTest.class);
 
     @Test
@@ -42,7 +53,7 @@ public class GameTest {
     public void testNextMovesFromOpeningPosition() {
         Game game = new Game();
         MoveList<Move> gameMoves = game.generateMoves();
-        assertThat(gameMoves).hasSize(20);
+        assertThat(gameMoves).hasSize(OPENING_MOVE_COUNT);
         assertThat(gameMoves.asLongSan()).containsExactlyInAnyOrder("a2a3", "b2b3", "c2c3", "d2d3", "e2e3", "f2f3", "g2g3", "h2h3",
             "a2a4", "b2b4", "c2c4", "d2d4", "e2e4", "f2f4", "g2g4", "h2h4",
             "b1a3", "b1c3", "g1f3", "g1h3");
@@ -79,7 +90,7 @@ public class GameTest {
         // black can move from d5 to c4 or e4
         MoveList<Move> gameMoves = game.generateMoves();
 
-        assertThat(gameMoves).hasSize(30);
+        assertThat(gameMoves).hasSize(BLACK_D5_POSITION_MOVE_COUNT);
         game.move("dxc4"); // from d5 to c4 - loctation 35 to 26
 
         assertThat(game.asFen()).isEqualTo("rnbqkbnr/ppp1pppp/8/8/2p1P3/8/PP1P1PPP/RNBQKBNR w KQkq - 0 2");
@@ -226,7 +237,7 @@ public class GameTest {
         // move p : f7f5 was crashing - it would put the white king in check.
         game.move("f5");
 
-        assertThat(game.getBoard().getEnPassantTarget()).isEqualTo(45);
+        assertThat(game.getBoard().getEnPassantTarget()).isEqualTo(F6_EN_PASSANT_TARGET);
     }
 
     @Test public void enPassantTakeRemovesCheck() {
@@ -355,7 +366,7 @@ public class GameTest {
             Game game = new Game("rn2kbnr/ppp1pppp/3q4/3p4/8/P6N/RPPPPPPP/1NBQKB1R w Kkq -");
             MoveList<Move> moves = game.generateMoves();
             assertThat(moves.asLongSan()).doesNotContain("e1c8");  // white king to black rook with blockers
-            assertThat(moves).hasSize(19);
+            assertThat(moves).hasSize(KING_PINNED_MOVE_COUNT);
         }
 
         @Test void hasBug() {
@@ -376,10 +387,10 @@ public class GameTest {
         MoveList<Move> generatedMoves;
 
         generatedMoves = game.pseudoLegalMoves();
-        assertThat(generatedMoves).hasSize(47);
+        assertThat(generatedMoves).hasSize(PSEUDO_LEGAL_MOVE_COUNT);
         assertThat(generatedMoves.asLongSan()).contains("e8e7");  // move into check
         generatedMoves = game.generateMoves();
-        assertThat(generatedMoves).hasSize(45);
+        assertThat(generatedMoves).hasSize(LEGAL_MOVE_COUNT);
         assertThat(generatedMoves.asLongSan()).doesNotContain("e8e7");
     }
 
@@ -393,10 +404,10 @@ public class GameTest {
 
             game = new Game("r3kbnr/pp3ppp/n7/2pqP1B1/6b1/4P3/PP3PPP/RN1QKBNR b KQkq -");
             generatedMoves = game.pseudoLegalMoves();
-            assertThat(generatedMoves).hasSize(47);
+            assertThat(generatedMoves).hasSize(PSEUDO_LEGAL_MOVE_COUNT);
             assertThat(generatedMoves.asLongSan()).contains("e8e7");  // move into check
             generatedMoves = game.generateMoves();
-            assertThat(generatedMoves).hasSize(45);
+            assertThat(generatedMoves).hasSize(LEGAL_MOVE_COUNT);
             assertThat(generatedMoves.asLongSan()).doesNotContain("e8e7");
         }
 
@@ -719,7 +730,8 @@ public class GameTest {
         }
     }
 
-    @Disabled("Playing a full game with Random moves")
+    // Playing a full game with Random moves
+    @Tag("FullGameTest")  // opt-in: mvn test -Dtest.groups=FullGameTest -Dtest.excludedGroups=DebugTest
     @Test public void twoPlayersWithRandomMoves() {
         Evaluator evaluator = new SimpleEvaluator();
         Player randomPlayerOne = new RandomMovePlayer(PlayerColor.WHITE, evaluator);
@@ -913,9 +925,9 @@ Kh3 {0.00/6 1.5s} 136. Be5 {0.00/5 1.3s, Draw by fifty moves rule} 1/2-1/2
 
         @Test public void halfMoveClockResetsOnPawnMoveAndIncrementsOnPieceMove() {
             Game game = new Game("4k3/8/8/8/8/8/8/R3K3 w - - 10 5");
-            assertThat(game.getHalfMoveClock()).isEqualTo(10);
+            assertThat(game.getHalfMoveClock()).isEqualTo(START_HALF_MOVE_CLOCK);
             game.moveLongNotation("a1a2");                   // quiet rook move
-            assertThat(game.getHalfMoveClock()).isEqualTo(11);
+            assertThat(game.getHalfMoveClock()).isEqualTo(INCREMENTED_HALF_MOVE_CLOCK);
         }
 
         @Test public void fiftyMoveRuleIsSeededFromFen() {
@@ -928,10 +940,10 @@ Kh3 {0.00/6 1.5s} 136. Be5 {0.00/5 1.3s, Draw by fifty moves rule} 1/2-1/2
         @Test public void undoRestoresHalfMoveAndFullMoveCounters() {
             Game game = new Game("4k3/8/8/8/8/8/8/R3K3 w - - 10 5");
             game.moveLongNotation("a1a2");
-            assertThat(game.getHalfMoveClock()).isEqualTo(11);
+            assertThat(game.getHalfMoveClock()).isEqualTo(INCREMENTED_HALF_MOVE_CLOCK);
             game.undo();
-            assertThat(game.getHalfMoveClock()).isEqualTo(10);
-            assertThat(game.getFullMoveCounter()).isEqualTo(5);
+            assertThat(game.getHalfMoveClock()).isEqualTo(START_HALF_MOVE_CLOCK);
+            assertThat(game.getFullMoveCounter()).isEqualTo(START_FULL_MOVE_COUNTER);
         }
 
         @Test public void undoRestoresHalfMoveClockAfterReset() {
@@ -940,7 +952,7 @@ Kh3 {0.00/6 1.5s} 136. Be5 {0.00/5 1.3s, Draw by fifty moves rule} 1/2-1/2
             game.moveLongNotation("e2e4");
             assertThat(game.getHalfMoveClock()).isZero();
             game.undo();
-            assertThat(game.getHalfMoveClock()).isEqualTo(7);
+            assertThat(game.getHalfMoveClock()).isEqualTo(RESTORED_HALF_MOVE_CLOCK);
         }
     }
 }

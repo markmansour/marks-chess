@@ -19,6 +19,7 @@ public class HumanPlayer extends Player {
         scanner = new Scanner(System.in, StandardCharsets.UTF_8);  // in IntelliJ - Help / Edit Custom VM options.  Add line: -Deditable.java.test.console=true
     }
 
+    @Override
     public Move getNextMove(Game game) {
         MoveList<Move> moves = game.generateMoves();
         for(int i = 0; i < moves.size(); i++) {
