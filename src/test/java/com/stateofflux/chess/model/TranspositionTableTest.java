@@ -25,6 +25,11 @@ public class TranspositionTableTest {
     private static final int BASIC_DEPTH = 3;
     private static final int SCORE_MODULUS = 10000;
     private static final int DEPTH_MODULUS = 5;
+    private static final long BYTES_PER_MB = 1024L * 1024L;
+    private static final int ENTRY_BYTES = 24;   // three longs per entry: key, data, move
+    // {requested MB, expected entries}: the largest power of two whose arrays fit in the request.
+    private static final int[][] SIZE_CASES = { {1, 32_768}, {3, 131_072}, {16, 524_288}, {64, 2_097_152} };
+    private static final int MAX_MB = 4096;
     private static final long[] TEST_DATA = { -702565069, -651716404, -90772002, 139827217, -818005229, 1941803680, -1748144377, 596276289,
             1921378528, 1368035031, -1425636917, -575780564, 1409290471, 845303300, 1136883922, -1430851484,
             924912986, 92095816, -1065598504, -748528041, 1089599880, -723160118, 598513820, -1833342420,
@@ -118,4 +123,24 @@ public class TranspositionTableTest {
             assertThat(tt.get(key, 1)).isNull();
         }
     }
+
+    @Test public void tableFitsItsMemoryBudget() {
+        for (int[] c : SIZE_CASES) {
+            int mb = c[0];
+            int entries = new TranspositionTable(mb).getMaxEntries();
+            assertThat(entries).as("%d MB", mb).isEqualTo(c[1]);
+            assertThat(Integer.bitCount(entries)).as("power of two").isEqualTo(1);
+            long budget = mb * BYTES_PER_MB;
+            assertThat((long) entries * ENTRY_BYTES).isLessThanOrEqualTo(budget);
+            assertThat(2L * entries * ENTRY_BYTES).isGreaterThan(budget);
+        }
+    }
+
+    @Test public void rejectsSizesOutsideTheSupportedRange() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TranspositionTable(0))
+            .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TranspositionTable(MAX_MB + 1))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
 }

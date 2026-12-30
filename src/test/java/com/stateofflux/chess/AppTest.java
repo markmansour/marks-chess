@@ -25,8 +25,8 @@ class AppTest {
     private static final int HASH_MAX_MB = 256;
     private static final int HASH_EXACT_MB = 16;
     private static final int HASH_SECOND_MB = 32;
-    private static final int BYTES_PER_MB = 1024 * 1024;
-    private static final int BYTES_PER_TT_SLOT = 8;
+    private static final int ENTRIES_FOR_64_MB = 2_097_152;   // largest power of two with entries * 24 bytes <= 64 MB
+    private static final int ENTRIES_FOR_32_MB = 1_048_576;
 
     InputStream sysInBackup;
     PrintStream sysOutBackup;
@@ -197,13 +197,14 @@ class AppTest {
         App app = ttApp();
         var white = (AlphaBetaPlayerWithTT) app.getWhitePlayer();
         run(app, "setoption name Move Overhead value 50\nsetoption name Hash value 100\nposition startpos\n");
-        assertThat(white.getTtHashSize()).isEqualTo(HASH_REQUEST_ROUNDED_MB * BYTES_PER_MB / BYTES_PER_TT_SLOT);
+        assertThat(white.getTtHashSize()).isEqualTo(ENTRIES_FOR_64_MB);
     }
 
     @Test public void setoptionHashAppliesWithoutAnotherPosition() throws Exception {
         App app = ttApp();
         var black = (AlphaBetaPlayerWithTT) app.getBlackPlayer();
         run(app, "position startpos\nsetoption name Hash value 32\n");
-        assertThat(black.getTtHashSize()).isEqualTo(HASH_SECOND_MB * BYTES_PER_MB / BYTES_PER_TT_SLOT);
+        assertThat(black.getTtHashSize()).isEqualTo(ENTRIES_FOR_32_MB);
     }
+
 }

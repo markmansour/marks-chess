@@ -6,7 +6,10 @@ import static com.stateofflux.chess.model.player.Evaluator.MATE_VALUE;
 
 public class TranspositionTable {
 
-    private static final int SLOT_SIZE_IN_BYTES = Long.BYTES;  // one long per array slot; an entry spans three arrays (data, keys, movesData), so the table uses 3x the requested MB
+    private static final int ARRAYS_PER_ENTRY = 3;  // keys, data, movesData
+    private static final int ENTRY_SIZE_IN_BYTES = ARRAYS_PER_ENTRY * Long.BYTES;  // array payload only, excluding object headers
+    public static final int MIN_SIZE_IN_MB = 1;
+    public static final int MAX_SIZE_IN_MB = 4096;   // keeps the entry count (and each array) well inside int range
     private static final int BYTES_PER_KB = 1024;
     private static final int KB_PER_MB = 1024;
     private static final int HASHFULL_MAX = 1000;  // permille
@@ -65,8 +68,15 @@ public class TranspositionTable {
         this(DEFAULT_HASH_SIZE_IN_MB);
     }
 
+    /**
+     * @param memoryUsageInMB total budget for the table's arrays, in [MIN_SIZE_IN_MB, MAX_SIZE_IN_MB]. The entry count is
+     *                        the largest power of two whose arrays fit in the budget, so the table never exceeds it.
+     */
     public TranspositionTable(int memoryUsageInMB) {
-        maxEntries = (memoryUsageInMB * BYTES_PER_KB * KB_PER_MB) / SLOT_SIZE_IN_BYTES;
+        if (memoryUsageInMB < MIN_SIZE_IN_MB || memoryUsageInMB > MAX_SIZE_IN_MB)
+            throw new IllegalArgumentException("hash size must be in [" + MIN_SIZE_IN_MB + ", " + MAX_SIZE_IN_MB + "] MB: " + memoryUsageInMB);
+        long budgetInBytes = (long) memoryUsageInMB * BYTES_PER_KB * KB_PER_MB;
+        maxEntries = Math.toIntExact(Long.highestOneBit(budgetInBytes / ENTRY_SIZE_IN_BYTES));
         activeEntries = 0;
         mask = maxEntries - 1; // m = n & (d - 1) will compute the modulo (base 2) where n -> numerator, d -> denominator, m is modulo.
         data = new long[maxEntries];
@@ -134,7 +144,6 @@ public class TranspositionTable {
             keys[index] = key ^ d;
             data[index] = d;
             movesData[index] = best.toLong();
-            activeEntries++;
 
             return true;
         }
