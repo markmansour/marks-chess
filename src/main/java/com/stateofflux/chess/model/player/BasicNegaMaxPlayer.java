@@ -22,6 +22,7 @@ import java.util.*;
 */
 public class BasicNegaMaxPlayer extends Player {
 
+    @SuppressWarnings("PMD.UnusedPrivateField")  // used by the commented-out trace lines below
     private static final Logger LOGGER = LoggerFactory.getLogger(BasicNegaMaxPlayer.class);
 
     protected int bestMoveScore = 0;
@@ -50,6 +51,7 @@ public class BasicNegaMaxPlayer extends Player {
         return moveComparator;
     }
 
+    @Override
     public Move getNextMove(Game game) {
         MoveList<Move> moves = game.generateMoves();
         moves.sort(getComparator());

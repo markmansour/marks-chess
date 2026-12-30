@@ -20,6 +20,7 @@ public class LinesTest {
     }
 
     // Unit step (file, rank) from a towards b if they share a rank, file or diagonal; null otherwise.
+    @SuppressWarnings("PMD.ReturnEmptyCollectionRatherThanNull")  // null means "no shared line"
     private static int[] step(int a, int b) {
         if (a == b) return null;
         int df = (b & 7) - (a & 7), dr = (b >> 3) - (a >> 3);

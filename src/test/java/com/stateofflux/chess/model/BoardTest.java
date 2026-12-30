@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @Tag("UnitTest")
+@SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 public class BoardTest {
     @Test
     public void initialBoardAsFenString() {

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Tag("UnitTest")
+@SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 public class NullMoveTest {
     /** A null move flips the side, clears en passant and keeps the Zobrist key consistent; undo restores all. */
     @Test public void roundTripRestoresEverything() {

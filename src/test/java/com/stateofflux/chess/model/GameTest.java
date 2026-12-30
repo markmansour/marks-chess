@@ -16,6 +16,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 
 @Tag("UnitTest")
+@SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 public class GameTest {
     private static final Logger LOGGER = LoggerFactory.getLogger(GameTest.class);
 

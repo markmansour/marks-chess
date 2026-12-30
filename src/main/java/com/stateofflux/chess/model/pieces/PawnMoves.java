@@ -85,6 +85,7 @@ public class PawnMoves implements PieceMovesInterface {
 
     }
 
+    @Override
     public void findCaptureAndNonCaptureMoves() {
         if(isWhite)
             findCaptureAndNonCaptureWhiteMoves();
@@ -165,10 +166,12 @@ public class PawnMoves implements PieceMovesInterface {
             captureMoves |= (1L << enPassantTarget);
     }
 
+    @Override
     public long getCaptureMoves() {
         return captureMoves;
     }
 
+    @Override
     public long getNonCaptureMoves() {
         return nonCaptureMoves;
     }

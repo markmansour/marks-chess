@@ -10,6 +10,7 @@ public record GoParams(Long wtime, Long btime, Long winc, Long binc, Integer mov
                        Long movetime, Integer depth, Long nodes, boolean infinite, boolean ponder) {
 
     /** @param tokens the whole command split on whitespace, including the leading "go" */
+    @SuppressWarnings("checkstyle:ModifiedControlVariable")  // i++ steps past an option's value
     public static GoParams parse(String[] tokens) {
         Long wtime = null, btime = null, winc = null, binc = null, movetime = null, nodes = null;
         Integer movesToGo = null, depth = null;

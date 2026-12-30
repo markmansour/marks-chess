@@ -52,10 +52,12 @@ public class KnightMoves implements PieceMovesInterface {
         this.captureMoves |= KNIGHT_MOVES[this.location] & opponentBoard;
     }
 
+    @Override
     public long getCaptureMoves() {
         return this.captureMoves;
     }
 
+    @Override
     public long getNonCaptureMoves() {
         return this.nonCaptureMoves;
     }

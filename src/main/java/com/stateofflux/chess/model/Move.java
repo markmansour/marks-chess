@@ -223,6 +223,7 @@ public class Move {
             (promotionPiece != Piece.EMPTY ? promotionPiece.getPieceChar() : "");
     }
 
+    @Override
     public String toString() {
         return piece.getPieceChar() +
             " : " +
@@ -250,6 +251,7 @@ public class Move {
     // of the time but not during storage in a Collection.  But on occasion in my test suite I do want to check
     // that two objects have the same values.  I know this is very unusual.  This situation is due to me optimizing
     // the speed of the program over general purpose usage.
+    @SuppressWarnings("PMD.CompareObjectsWithEquals")  // identity shortcut, as in equals()
     public boolean equalsFullObject(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;

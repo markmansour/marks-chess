@@ -6,7 +6,6 @@ import java.util.function.Predicate;
 
 import com.stateofflux.chess.model.pieces.*;
 import com.stateofflux.chess.model.player.Player;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -660,7 +659,7 @@ public class Game {
     }
 
     private void update50MoveRule(Move move) {
-        if(move.isCapture() || move.getPiece().equals(Piece.WHITE_PAWN) || move.getPiece().equals(Piece.BLACK_PAWN))
+        if(move.isCapture() || move.getPiece() == Piece.WHITE_PAWN || move.getPiece() == Piece.BLACK_PAWN)
             movesWithoutCaptureOrPawnMove = 0;
         else
             movesWithoutCaptureOrPawnMove++;
@@ -705,7 +704,6 @@ public class Game {
         return sb.toString();
     }
 
-    @SuppressFBWarnings(value = "SF_SWITCH_NO_DEFAULT", justification = "sourceHintWithoutPiece may not be present")
     private Move extractMoveFromAlgebraicNotation(String action) {
         int destination = FenString.squareToLocation(action);
         int source = -1;
@@ -747,6 +745,8 @@ public class Game {
                 rankSpecified = sourceHintWithoutPiece.charAt(0);
                 fileSpecified = sourceHintWithoutPiece.charAt(1);
                 break;
+            default:
+                break;  // no source hint
         }
 
         int tempLocation;
@@ -807,7 +807,7 @@ public class Game {
         int secondaryDestinationLocation = -1;
         Move move;
 
-        if (action.equals("O-O-O")) {  // queen side castling
+        if ("O-O-O".equals(action)) {  // queen side castling
             if (this.getActivePlayerColor() == PlayerColor.BLACK) {
                 castlingPiece = Piece.BLACK_KING;
                 sourceLocation = CastlingHelper.BLACK_INITIAL_KING_LOCATION;
@@ -821,7 +821,7 @@ public class Game {
                 secondarySourceLocation = CastlingHelper.WHITE_QUEEN_SIDE_INITIAL_ROOK_LOCATION;
                 secondaryDestinationLocation = CastlingHelper.WHITE_QUEEN_SIDE_CASTLING_ROOK_LOCATION;
             }
-        } else if (action.equals("O-O")) { // king side castle
+        } else if ("O-O".equals(action)) { // king side castle
             if (this.getActivePlayerColor() == PlayerColor.BLACK) {
                 castlingPiece = Piece.BLACK_KING;
                 sourceLocation = CastlingHelper.BLACK_INITIAL_KING_LOCATION;
@@ -847,7 +847,6 @@ public class Game {
         return null;
     }
 
-    @SuppressFBWarnings(value = "SF_SWITCH_NO_DEFAULT", justification = "the default case is a no-op")
     private void removeCastlingRightsFor(Move m, int removedLocation) {
         if(m.isCapture()) {
             switch(removedLocation) {
@@ -855,6 +854,7 @@ public class Game {
                 case CastlingHelper.WHITE_KING_SIDE_INITIAL_ROOK_LOCATION:  board.clearCastlingWhiteKingSide(); break;
                 case CastlingHelper.BLACK_QUEEN_SIDE_INITIAL_ROOK_LOCATION: board.clearCastlingBlackQueenSide(); break;
                 case CastlingHelper.BLACK_KING_SIDE_INITIAL_ROOK_LOCATION:  board.clearCastlingBlackKingSide(); break;
+                default: break;  // the captured piece wasn't on a rook's starting square
             }
         }
 
@@ -865,6 +865,7 @@ public class Game {
             case CastlingHelper.WHITE_KING_SIDE_INITIAL_ROOK_LOCATION: board.clearCastlingWhiteKingSide(); break;
             case CastlingHelper.BLACK_QUEEN_SIDE_INITIAL_ROOK_LOCATION: board.clearCastlingBlackQueenSide(); break;
             case CastlingHelper.BLACK_KING_SIDE_INITIAL_ROOK_LOCATION: board.clearCastlingBlackKingSide(); break;
+            default: break;  // the moving piece didn't start on a king or rook square
         }
     }
 

@@ -11,6 +11,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Scanner;
 import java.util.SortedMap;
 import java.util.concurrent.TimeUnit;
@@ -106,10 +107,11 @@ public class App
         logger.atDebug().log("log level debug? " + logger.isDebugEnabled());
         StringBuilder sb = new StringBuilder();
 
+        @SuppressWarnings("PMD.CloseResource")  // wraps System.in, which must stay open
         final Scanner scanner = new Scanner(System.in, StandardCharsets.UTF_8);
         Game game = null;
 
-        for (String line = scanner.nextLine().strip(); !line.equals("quit"); line = scanner.nextLine()) {
+        for (String line = scanner.nextLine().strip(); !"quit".equals(line); line = scanner.nextLine()) {
             String[] lineParts = line.split("\\s+");
             logger.atDebug().log("command received: {}", line);
 
@@ -130,7 +132,7 @@ public class App
                         game = new Game();
                     }
 
-                    if(lineParts.length == 3 && lineParts[1].equals("perft")) {
+                    if(lineParts.length == 3 && "perft".equals(lineParts[1])) {
                         perft(lineParts, game);
                     } else {
                         // Note: `stop` is not supported. The search runs on the input thread, so it
@@ -158,7 +160,7 @@ public class App
                             p.setSearchDepth(go.depth());
                         try {
                             Move m = p.getNextMove(game);
-                            uci_logger.atInfo().log("bestmove " + m.toLongSan().toLowerCase());   // UCI promotions are lower case
+                            uci_logger.atInfo().log("bestmove " + m.toLongSan().toLowerCase(Locale.ROOT));   // UCI promotions are lower case
                         } finally {
                             p.setSearchDepth(configuredDepth);
                         }
@@ -172,14 +174,14 @@ public class App
                     int movesAt = java.util.Arrays.asList(lineParts).indexOf("moves");
                     int fenEnd = movesAt < 0 ? lineParts.length : movesAt;
                     String fen = FenString.INITIAL_BOARD;
-                    if (lineParts.length > 2 && lineParts[1].equals("fen"))
+                    if (lineParts.length > 2 && "fen".equals(lineParts[1]))
                         fen = String.join(" ", java.util.Arrays.copyOfRange(lineParts, 2, fenEnd));
 
                     // A malformed FEN or move must not kill the UCI loop. A bad FEN falls back to the
                     // start position; moves are applied up to the first illegal one.
                     try {
                         game = resetGame(fen);
-                    } catch (RuntimeException e) {
+                    } catch (RuntimeException e) {  // NOPMD AvoidCatchingGenericException: any FEN parse failure
                         uci_logger.atInfo().log("info string bad fen '{}': {}", fen, e.toString());
                         game = resetGame();
                     }
@@ -270,8 +272,8 @@ public class App
         // setoption name <id, may contain spaces> [value <x>]
         int nameIdx = -1, valueIdx = parts.length;
         for (int i = 1; i < parts.length; i++) {
-            if (nameIdx < 0 && parts[i].equals("name")) nameIdx = i;
-            else if (nameIdx >= 0 && parts[i].equals("value")) { valueIdx = i; break; }
+            if (nameIdx < 0 && "name".equals(parts[i])) nameIdx = i;
+            else if (nameIdx >= 0 && "value".equals(parts[i])) { valueIdx = i; break; }
         }
         if (nameIdx < 0 || valueIdx >= parts.length - 1)
             return;
@@ -279,12 +281,12 @@ public class App
         String value = parts[valueIdx + 1];
 
         try {
-            if (name.equalsIgnoreCase("Hash")) {
+            if ("Hash".equalsIgnoreCase(name)) {
                 hashSize = normalizeHashMb(Long.parseLong(value));
                 whitePlayer.setHashInMb(hashSize);   // apply now: a GUI may send go without another position
                 blackPlayer.setHashInMb(hashSize);
                 logger.atDebug().log("set hash size to {}", hashSize);
-            } else if (name.equalsIgnoreCase("Move Overhead")) {
+            } else if ("Move Overhead".equalsIgnoreCase(name)) {
                 moveOverheadMs = Math.max(0, Math.min(5000, Long.parseLong(value)));
                 logger.atDebug().log("set move overhead to {}ms", moveOverheadMs);
             }

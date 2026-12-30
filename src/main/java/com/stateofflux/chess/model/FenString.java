@@ -4,7 +4,6 @@ import java.util.Scanner;
 import java.util.regex.Pattern;
 
 import com.stateofflux.chess.model.pieces.PawnMoves;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * See <a href="https://www.chessprogramming.org/Algebraic_Chess_Notation#Enpassant">En Passant</a>
@@ -88,7 +87,6 @@ public class FenString {
     }
 
     // https://www.chess.com/terms/chess-notation
-    @SuppressFBWarnings(value = "SF_SWITCH_NO_DEFAULT", justification = "Switch statement is looking for an optional last character")
     public static int squareToLocation(String target) {
         // if the size is 2, then it is a pawn move
         boolean check = false;
@@ -104,6 +102,8 @@ public class FenString {
             case '#':
                 checkmate = true;
                 break;
+            default:
+                break;  // no check or mate marker
         }
 
         if (check || checkmate)
@@ -186,7 +186,7 @@ public class FenString {
      * <eprank> ::= '3' | '6'
      */
     private void setEnPassantTarget(String enPassantTargetString) {
-        if (enPassantTargetString.equals(PawnMoves.NO_EN_PASSANT)) {
+        if (PawnMoves.NO_EN_PASSANT.equals(enPassantTargetString)) {
             this.enPassantTarget = enPassantTargetString;
             return;
         }

@@ -10,6 +10,8 @@ public class Timer {
     /** Allocation meaning "never time out". */
     public static final long NO_DEADLINE = Long.MAX_VALUE;
 
+    // Unused: the deadline comes from incrementAllocation. Removing it changes Timer.create's callers.
+    @SuppressWarnings("PMD.UnusedPrivateField")
     private final long totalTimeAllocated;
     private final LongSupplier clock;
     private long incrementAllocation;

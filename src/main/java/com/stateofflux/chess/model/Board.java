@@ -1407,7 +1407,7 @@ public class Board {
     // --------------------------- En Passant ---------------------------
 
     void setEnPassantTargetFromFen(String target) {
-        if(target.equals(PawnMoves.NO_EN_PASSANT))
+        if(PawnMoves.NO_EN_PASSANT.equals(target))
             clearEnPassantTarget();
         else
             setEnPassantTarget(FenString.squareToLocation(target));

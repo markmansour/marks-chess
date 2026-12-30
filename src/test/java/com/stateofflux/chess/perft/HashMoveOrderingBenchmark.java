@@ -54,6 +54,7 @@ public class HashMoveOrderingBenchmark {
 
     @Test public void recordBaseline() throws IOException {
         String sha = PerfBaseline.gitSha();
+        @SuppressWarnings("PMD.ReplaceSystemPropertyCalls")  // keeps the format of earlier baseline rows
         String jdk = System.getProperty("java.version");
         String timestamp = Instant.now().toString();
 

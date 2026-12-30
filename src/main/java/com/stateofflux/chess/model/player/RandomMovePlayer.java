@@ -18,6 +18,7 @@ public class RandomMovePlayer extends Player {
         rand = new Random(SEED);  // for reproducible testing
     }
 
+    @Override
     public Move getNextMove(Game game) {
         MoveList<Move> moves = game.generateMoves();
         return moves.get(rand.nextInt(moves.size()));

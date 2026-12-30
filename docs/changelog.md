@@ -68,8 +68,17 @@ Build and tools
   c8g.4xlarge with Corretto 27, Serial GC beat G1 by 2.7% at 313 MB RSS vs 1,294 MB (about $0.02).
 * Engines launch with `-XX:+UseSerialGC` (`build-engines.sh` launchers and `bin/app.sh`), and
   tournaments set cutechess `restart=off` explicitly. Rebuild engines to pick up the flag.
+* Fixed what Checkstyle, PMD and SpotBugs found: missing `@Override`, switches without defaults,
+  literal-first string comparisons, locale-free `toLowerCase` in UCI output, enum comparison with
+  `==`, and default-charset byte conversions in tests.
 
 Elo
+* Search changes: 9,000-game round robin at 10+0.1 on AWS (anchored to Stockfish 19 at UCI_Elo
+  1320; Serial GC; about $2.29): main (13a4fc8) 1861; + killers and history (29c58a7) 1937 (+76);
+  + PVS (977e61f) 1936 (-1, likelihood of superiority 45%: no measurable gain); + null-move
+  pruning (444613f) 2034 (+98); + late-move reductions (ce47b65) 2076 (+42). Each +/- 11; every
+  step but PVS has a likelihood of superiority of 100%. +215 in total. No time losses; 2 games
+  ended on connection stalls.
 * 6,000-game round robin at 10+0.1 on AWS (anchored to Stockfish 19 at UCI_Elo 1320; about $1.50):
   quiescence (fef8385) 1782; + repetition draws + both speed changes (ae325c7) 1928; + en passant
   mobility fix 1929; + stalemate before stand-pat 1926 (each +/- 11). Repetition plus the ~3.5x

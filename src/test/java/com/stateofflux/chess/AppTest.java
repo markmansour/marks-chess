@@ -10,10 +10,12 @@ import org.junit.jupiter.api.Test;
 
 import java.io.*;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Tag("UnitTest")
+@SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 class AppTest {
     InputStream sysInBackup;
     PrintStream sysOutBackup;
@@ -25,7 +27,8 @@ class AppTest {
         sysOutBackup = System.out;
 
         baos = new ByteArrayOutputStream();
-        PrintStream ps = new PrintStream(baos);
+        @SuppressWarnings("PMD.CloseResource")  // becomes System.out; restored in @AfterEach
+        PrintStream ps = new PrintStream(baos, false, StandardCharsets.UTF_8);
         System.setOut(ps);
     }
 
@@ -48,11 +51,11 @@ class AppTest {
         App app = new App(aa);
 
         String data = "uci\n" + "quit\n";
-        ByteArrayInputStream testIn = new ByteArrayInputStream(data.getBytes());
+        ByteArrayInputStream testIn = new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8));
         System.setIn(testIn);
 
         app.uciLoop();
-        String output = new String(((ByteArrayOutputStream) baos).toByteArray());
+        String output = new String(((ByteArrayOutputStream) baos).toByteArray(), StandardCharsets.UTF_8);
         assertThat(output).contains("uciok");
     }
 
@@ -64,11 +67,11 @@ class AppTest {
             "uci\n" +
                 "isready\n" +
                 "quit\n";
-        ByteArrayInputStream testIn = new ByteArrayInputStream(data.getBytes());
+        ByteArrayInputStream testIn = new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8));
         System.setIn(testIn);
 
         app.uciLoop();
-        String output = new String(((ByteArrayOutputStream) baos).toByteArray());
+        String output = new String(((ByteArrayOutputStream) baos).toByteArray(), StandardCharsets.UTF_8);
         assertThat(output).contains("readyok");
     }
 
@@ -83,11 +86,11 @@ class AppTest {
                 "isready\n" +
                 "go wtime 19636 btime 20000 movestogo 40\n" +
                 "quit\n";
-        ByteArrayInputStream testIn = new ByteArrayInputStream(data.getBytes());
+        ByteArrayInputStream testIn = new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8));
         System.setIn(testIn);
 
         app.uciLoop();
-        String output = new String(((ByteArrayOutputStream) baos).toByteArray());
+        String output = new String(((ByteArrayOutputStream) baos).toByteArray(), StandardCharsets.UTF_8);
         assertThat(output).contains("readyok");
     }
 
@@ -101,9 +104,9 @@ class AppTest {
     }
 
     private String run(App app, String commands) {
-        System.setIn(new ByteArrayInputStream((commands + "quit\n").getBytes()));
+        System.setIn(new ByteArrayInputStream((commands + "quit\n").getBytes(StandardCharsets.UTF_8)));
         app.uciLoop();
-        return new String(((ByteArrayOutputStream) baos).toByteArray());
+        return new String(((ByteArrayOutputStream) baos).toByteArray(), StandardCharsets.UTF_8);
     }
 
     @Test public void consecutivePositionResetsDoNotReallocateTheTranspositionTable() throws Exception {

@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Tag("UnitTest")
+@SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 class AlphaBetaPlayerWithTTTest {
     final static Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -243,6 +244,7 @@ class AlphaBetaPlayerWithTTTest {
 
     // For debugging
     @Tag("DebugTest")  // opt-in: mvn test -Dtest.groups=DebugTest -Dtest.excludedGroups=
+    @SuppressWarnings("PMD.SystemPrintln")  // manual debugging aid
     @Test public void tryItOut() {
         Game game = new Game();
         Evaluator evaluator = new ChessAIEvaluator();

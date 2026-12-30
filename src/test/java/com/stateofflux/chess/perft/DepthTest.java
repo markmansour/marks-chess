@@ -48,7 +48,7 @@ public class DepthTest {
         perftRecords = new ArrayList<>();
 
         try(InputStream contents = DepthTest.class.getClassLoader().getResourceAsStream(resourceName)) {
-            assert contents != null;
+            assertThat(contents).isNotNull();
             try(BufferedReader reader = new BufferedReader(new InputStreamReader(contents, UTF_8))) {
                 String text = reader.readLine();
                 while (text != null) {
@@ -297,6 +297,7 @@ public class DepthTest {
 
     // debugging harness: expected counts are working notes
     @Tag("DebugTest")  // opt-in: mvn test -Dtest.groups=DebugTest -Dtest.excludedGroups=
+    @SuppressWarnings("PMD.UnusedAssignment")  // each expected value is a note for the next step
     @Test void harness() {
         int depth = 7;
         long expected = 3195901860L;
@@ -345,6 +346,7 @@ public class DepthTest {
     /** Profiling is opt-in: pass -Dprofile=true to write flame graphs to ./profile/. */
     private static final boolean PROFILE = Boolean.getBoolean("profile");
 
+    @SuppressWarnings("PMD.NonThreadSafeSingleton")  // tests run on one thread
     private void startProfiler() throws IOException {
         if (!PROFILE) return;
         java.nio.file.Files.createDirectories(java.nio.file.Path.of("profile"));

@@ -3,6 +3,7 @@ package com.stateofflux.chess.perft;
 import com.stateofflux.chess.model.FenString;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -49,10 +50,11 @@ public final class PerfBaseline {
         return rows;
     }
 
+    @SuppressWarnings({"PMD.CloseResource", "PMD.AvoidCatchingGenericException"})  // best effort: any failure means "unknown"
     public static String gitSha() {
         try {
             Process p = new ProcessBuilder("git", "rev-parse", "--short", "HEAD").start();
-            String sha = new String(p.getInputStream().readAllBytes()).strip();
+            String sha = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
             p.waitFor(2, TimeUnit.SECONDS);
             return sha.isBlank() ? "unknown" : sha;
         } catch (Exception e) {

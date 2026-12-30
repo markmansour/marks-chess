@@ -36,6 +36,7 @@ public abstract class Player {
         return searchDepth;
     }
 
+    @Override
     public String toString() {
         return getClass().getSimpleName() + " (" + color.toString() + ", depth: " + getSearchDepth() + ")";
     }

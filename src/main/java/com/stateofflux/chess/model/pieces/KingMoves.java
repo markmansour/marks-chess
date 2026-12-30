@@ -50,14 +50,17 @@ public class KingMoves implements PieceMovesInterface {
         findCaptureAndNonCaptureMoves();
     }
 
+    @Override
     public long getCaptureMoves() {
         return this.captureMoves;
     }
 
+    @Override
     public long getNonCaptureMoves() {
         return this.nonCaptureMoves;
     }
 
+    @Override
     public void findCaptureAndNonCaptureMoves() {
         long opponentBoard = isWhite ? board.getBlack() : board.getWhite();
 

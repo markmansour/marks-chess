@@ -13,6 +13,7 @@ import java.lang.invoke.MethodHandles;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Tag("UnitTest")
+@SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 public class AlphaBetaPlayerTest {
     final static Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 

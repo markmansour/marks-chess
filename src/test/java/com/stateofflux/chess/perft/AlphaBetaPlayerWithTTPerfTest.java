@@ -32,6 +32,7 @@ public class AlphaBetaPlayerWithTTPerfTest {
     // Profiling
     @Tag("DebugTest")  // opt-in: mvn test -Dtest.groups=DebugTest -Dtest.excludedGroups=
     @Test
+    @SuppressWarnings({"PMD.SystemPrintln", "PMD.DoNotThrowExceptionInFinally"})  // manual profiling aid
     public void alphaBetaWithTTPlayersProfiling() {
         ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).setLevel(Level.INFO);
 

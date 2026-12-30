@@ -11,6 +11,7 @@ public enum Direction {
     DOWN_LEFT(-Board.DIAGONAL_STEP),
     DOWN_RIGHT(-Board.ANTI_DIAGONAL_STEP);
 
+    @SuppressWarnings("PMD.UnusedPrivateField")  // documents each direction's square step
     private final int distance;
 
     static final long[][] RAYS = new long[8][64];
