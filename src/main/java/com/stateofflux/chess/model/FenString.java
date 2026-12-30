@@ -26,6 +26,17 @@ public class FenString {
 
     public static final char NO_CASTLING = '-';
 
+    private static final char FIRST_FILE_CHAR = 'a';
+    private static final char LAST_FILE_CHAR = (char) (FIRST_FILE_CHAR + Board.LAST_FILE);
+    private static final char FIRST_RANK_CHAR = '1';
+    private static final char LAST_RANK_CHAR = (char) (FIRST_RANK_CHAR + Board.LAST_RANK);
+    private static final char WHITE_EN_PASSANT_RANK_CHAR = '3';
+    private static final char BLACK_EN_PASSANT_RANK_CHAR = '6';
+    private static final String RANK_SEPARATOR = "" + Board.RANK_SEPARATOR;   // compile-time constant "/"
+    private static final int PLACEMENT_RANK_COUNT = Board.RANKS;   // one '/'-separated section per rank
+    private static final String CASTLING_RIGHTS_REGEX =
+        "^(?!(.*K){2})(?!(.*Q){2})(?!(.*k){2})(?!(.*q){2})[KQkq]{0,4}$|-";
+
     private String piecePlacement;
     private PlayerColor playerTurn;
     private String castlingRights;
@@ -54,9 +65,9 @@ public class FenString {
     }
 
     private void setPiecePlacement(String pp) {
-        String[] parts = pp.split("/");
+        String[] parts = pp.split(RANK_SEPARATOR);
 
-        if(parts.length != 8)
+        if(parts.length != PLACEMENT_RANK_COUNT)
             throw new IllegalArgumentException("board definition requires 8 sections");
 
         for(int i = 0; i < parts.length; i++) {
@@ -64,12 +75,12 @@ public class FenString {
             for(int j = 0; j < parts[i].length(); j++) {
                 char c = parts[i].charAt(j);
                 if(Character.isDigit(c))
-                    pieces += Character.digit(c, 10);
+                    pieces += Character.digit(c, Board.DECIMAL_RADIX);
                 else
                     pieces++;
             }
 
-            if(pieces != 8)
+            if(pieces != Board.FILES)
                 throw new IllegalArgumentException("board sections must represent 8 squares");
         }
 
@@ -77,13 +88,13 @@ public class FenString {
     }
 
     public static String locationToSquare(int location) {
-        if (location < 0 || location > 63) // can be done with boolean math
+        if (location < 0 || location > Board.LAST_SQUARE) // can be done with boolean math
             throw new IllegalArgumentException("Invalid location");
 
         int rank = Board.rank(location);
         int file = Board.file(location);
 
-        return String.format("%c%d", 'a' + file, rank + 1);
+        return String.format("%c%d", FIRST_FILE_CHAR + file, rank + 1);
     }
 
     // https://www.chess.com/terms/chess-notation
@@ -126,13 +137,13 @@ public class FenString {
         fileChar = target.charAt(0);
         rankChar = target.charAt(1);
 
-        if (fileChar < 'a' || fileChar > 'h' || rankChar < '1' || rankChar > '8')
+        if (fileChar < FIRST_FILE_CHAR || fileChar > LAST_FILE_CHAR || rankChar < FIRST_RANK_CHAR || rankChar > LAST_RANK_CHAR)
             throw new IllegalArgumentException("Invalid target");
 
-        file = fileChar - 'a';
-        rank = (rankChar - '1');
+        file = fileChar - FIRST_FILE_CHAR;
+        rank = (rankChar - FIRST_RANK_CHAR);
 
-        return rank * 8 + file;
+        return rank * Board.FILES + file;
     }
 
     /*
@@ -169,7 +180,7 @@ public class FenString {
      * <Castling ability> ::= '-' | ['K'] ['Q'] ['k'] ['q'] (1..4)
      */
     private void setCastlingRights(String castlingRightsString) {
-        if(!Pattern.matches("^(?!(.*K){2})(?!(.*Q){2})(?!(.*k){2})(?!(.*q){2})[KQkq]{0,4}$|-", castlingRightsString))
+        if(!Pattern.matches(CASTLING_RIGHTS_REGEX, castlingRightsString))
             throw new IllegalArgumentException("Invalid castling rights: " + castlingRightsString);
 
         this.castlingRights = castlingRightsString;
@@ -198,8 +209,8 @@ public class FenString {
             fileChar = enPassantTargetString.charAt(0);
             rankChar = enPassantTargetString.charAt(1);
 
-            if (!((fileChar >= 'a' && fileChar <= 'h') &&
-                    (rankChar == '3' || rankChar == '6'))) {
+            if (!((fileChar >= FIRST_FILE_CHAR && fileChar <= LAST_FILE_CHAR) &&
+                    (rankChar == WHITE_EN_PASSANT_RANK_CHAR || rankChar == BLACK_EN_PASSANT_RANK_CHAR))) {
                 throw new IllegalArgumentException("Invalid target");
             }
         }

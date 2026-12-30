@@ -40,6 +40,12 @@ Search
   `DRAW_SCORE` in `AlphaBetaPlayerWithTT`, repetition distances in `Game`, and direction shifts
   (`Board.RANK_STEP`, `FILE_STEP`, `DIAGONAL_STEP`, `ANTI_DIAGONAL_STEP`). No behaviour change:
   node counts are identical.
+* Board geometry uses named constants: a new `Square` class names all 64 squares (`Square.E1`),
+  `Board` gains `SQUARES`, `FILES`, `RANKS`, their last indices, `RANK_SHIFT`, `FILE_MASK` and
+  `DOUBLE_RANK_STEP`, and `Piece` gains `PIECE_TYPES_PER_SIDE` and `COLORED_PIECE_COUNT`. The board
+  journal's bit layout, the ray seeds in `Direction`, FEN characters and the castling squares in
+  `CastlingHelper` (now aliases of `Square`) are named. No behaviour change: perft and node counts
+  are identical.
 
 Tests
 * No skipped tests. `BasicNegaMaxPlayerTest` and

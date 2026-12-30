@@ -26,6 +26,21 @@ public class Board {
     public static final int DIAGONAL_STEP = 9;        // a1-h8 direction: << is up-right, >>> is down-left
     public static final int ANTI_DIAGONAL_STEP = 7;   // h1-a8 direction: << is up-left, >>> is down-right
 
+    public static final int SQUARES = 64;
+    public static final int FILES = 8;
+    public static final int RANKS = 8;
+    public static final int LAST_FILE = FILES - 1;
+    public static final int LAST_RANK = RANKS - 1;
+    public static final int LAST_SQUARE = SQUARES - 1;
+    public static final int RANK_SHIFT = 3;                 // location >> RANK_SHIFT = rank (div FILES)
+    public static final int FILE_MASK = FILES - 1;          // location & FILE_MASK = file (modulo FILES)
+    public static final int DOUBLE_RANK_STEP = 2 * RANK_STEP;  // a pawn's initial two-square push
+    public static final int DECIMAL_RADIX = 10;
+    public static final char RANK_SEPARATOR = '/';          // FEN rank separator
+    private static final int INITIAL_PAWN_COUNT = FILES;
+    private static final int TOFEN_CAPACITY = 100;   // initial StringBuilder size for toFen()
+    private static final int LAST_RANK_START = LAST_RANK * FILES;  // a8: first square of the top rank
+
     public static final long FILE_H = 0x8080808080808080L;
     public static final long FILE_G = 0x4040404040404040L;
     public static final long FILE_F = 0x2020202020202020L;
@@ -61,7 +76,16 @@ public class Board {
     static {
         for (Piece p : Piece.values()) PIECE_BY_INDEX[p.getIndex()] = p;
     }
-    private int[] journal = new int[256];
+    private static final int JOURNAL_CAPACITY = 256;
+    private static final int LOCATION_BITS = 6;
+    private static final int PIECE_INDEX_SHIFT = LOCATION_BITS;
+    private static final int PIECE_INDEX_BITS = 5;
+    private static final int BOARD_INDEX_SHIFT = PIECE_INDEX_SHIFT + PIECE_INDEX_BITS;
+    private static final int BOARD_INDEX_BITS = 4;
+    private static final int LOCATION_MASK = (1 << LOCATION_BITS) - 1;
+    private static final int PIECE_INDEX_MASK = (1 << PIECE_INDEX_BITS) - 1;
+    private static final int BOARD_INDEX_MASK = (1 << BOARD_INDEX_BITS) - 1;
+    private int[] journal = new int[JOURNAL_CAPACITY];
     private int journalSize = 0;
 
     // --------------------------- Constructors ---------------------------
@@ -80,45 +104,45 @@ public class Board {
      */
     public Board() {
         boards = new long[Piece.SIZE];
-        pieceCache = new Piece[64];
+        pieceCache = new Piece[SQUARES];
         zobristHasher = new ZobristHasher();
 
         setDefaultCastlingRights();
         clearPieceCache();  // initialize all space to Piece.EMPTY
 
-        setByBoard(Piece.WHITE_KING,   4);
-        setByBoard(Piece.WHITE_QUEEN,  3);
-        setByBoard(Piece.WHITE_ROOK,   0);
-        setByBoard(Piece.WHITE_ROOK,   7);
-        setByBoard(Piece.WHITE_KNIGHT, 1);
-        setByBoard(Piece.WHITE_KNIGHT, 6);
-        setByBoard(Piece.WHITE_BISHOP, 2);
-        setByBoard(Piece.WHITE_BISHOP, 5);
-        setByBoard(Piece.WHITE_PAWN,   8);
-        setByBoard(Piece.WHITE_PAWN,   9);
-        setByBoard(Piece.WHITE_PAWN,   10);
-        setByBoard(Piece.WHITE_PAWN,   11);
-        setByBoard(Piece.WHITE_PAWN,   12);
-        setByBoard(Piece.WHITE_PAWN,   13);
-        setByBoard(Piece.WHITE_PAWN,   14);
-        setByBoard(Piece.WHITE_PAWN,   15);
+        setByBoard(Piece.WHITE_KING,   Square.E1);
+        setByBoard(Piece.WHITE_QUEEN,  Square.D1);
+        setByBoard(Piece.WHITE_ROOK,   Square.A1);
+        setByBoard(Piece.WHITE_ROOK,   Square.H1);
+        setByBoard(Piece.WHITE_KNIGHT, Square.B1);
+        setByBoard(Piece.WHITE_KNIGHT, Square.G1);
+        setByBoard(Piece.WHITE_BISHOP, Square.C1);
+        setByBoard(Piece.WHITE_BISHOP, Square.F1);
+        setByBoard(Piece.WHITE_PAWN,   Square.A2);
+        setByBoard(Piece.WHITE_PAWN,   Square.B2);
+        setByBoard(Piece.WHITE_PAWN,   Square.C2);
+        setByBoard(Piece.WHITE_PAWN,   Square.D2);
+        setByBoard(Piece.WHITE_PAWN,   Square.E2);
+        setByBoard(Piece.WHITE_PAWN,   Square.F2);
+        setByBoard(Piece.WHITE_PAWN,   Square.G2);
+        setByBoard(Piece.WHITE_PAWN,   Square.H2);
 
-        setByBoard(Piece.BLACK_KING,   60);
-        setByBoard(Piece.BLACK_QUEEN,  59);
-        setByBoard(Piece.BLACK_ROOK,   63);
-        setByBoard(Piece.BLACK_ROOK,   56);
-        setByBoard(Piece.BLACK_KNIGHT, 57);
-        setByBoard(Piece.BLACK_KNIGHT, 62);
-        setByBoard(Piece.BLACK_BISHOP, 58);
-        setByBoard(Piece.BLACK_BISHOP, 61);
-        setByBoard(Piece.BLACK_PAWN,   48);
-        setByBoard(Piece.BLACK_PAWN,   49);
-        setByBoard(Piece.BLACK_PAWN,   50);
-        setByBoard(Piece.BLACK_PAWN,   51);
-        setByBoard(Piece.BLACK_PAWN,   52);
-        setByBoard(Piece.BLACK_PAWN,   53);
-        setByBoard(Piece.BLACK_PAWN,   54);
-        setByBoard(Piece.BLACK_PAWN,   55);
+        setByBoard(Piece.BLACK_KING,   Square.E8);
+        setByBoard(Piece.BLACK_QUEEN,  Square.D8);
+        setByBoard(Piece.BLACK_ROOK,   Square.H8);
+        setByBoard(Piece.BLACK_ROOK,   Square.A8);
+        setByBoard(Piece.BLACK_KNIGHT, Square.B8);
+        setByBoard(Piece.BLACK_KNIGHT, Square.G8);
+        setByBoard(Piece.BLACK_BISHOP, Square.C8);
+        setByBoard(Piece.BLACK_BISHOP, Square.F8);
+        setByBoard(Piece.BLACK_PAWN,   Square.A7);
+        setByBoard(Piece.BLACK_PAWN,   Square.B7);
+        setByBoard(Piece.BLACK_PAWN,   Square.C7);
+        setByBoard(Piece.BLACK_PAWN,   Square.D7);
+        setByBoard(Piece.BLACK_PAWN,   Square.E7);
+        setByBoard(Piece.BLACK_PAWN,   Square.F7);
+        setByBoard(Piece.BLACK_PAWN,   Square.G7);
+        setByBoard(Piece.BLACK_PAWN,   Square.H7);
 
         calculateAllCacheBoards();
         journalSize = 0;  // setup writes are never rolled back
@@ -131,7 +155,7 @@ public class Board {
      */
     public Board(String fen) {
         boards = new long[Piece.SIZE];
-        pieceCache = new Piece[64];
+        pieceCache = new Piece[SQUARES];
         zobristHasher = new ZobristHasher();
 
         enPassantTarget = PawnMoves.NO_EN_PASSANT_VALUE;
@@ -144,11 +168,11 @@ public class Board {
 
     // --------------------------- Static Methods ---------------------------
     public static int rank(int location) {
-        return location >> 3;   // div 8
+        return location >> RANK_SHIFT;   // div 8
     }
 
     public static int file(int location) {
-        return location & 0x7;  // modulo 8
+        return location & FILE_MASK;  // modulo 8
     }
 
     /** returns locations from 0-63 **/
@@ -157,7 +181,7 @@ public class Board {
         int[] result = new int[bitsSet];
         int counter = 0;
 
-        for (int i = 0; i < 64 && counter < bitsSet; i++) {
+        for (int i = 0; i < SQUARES && counter < bitsSet; i++) {
             if ((l & (1L << i)) != 0) {
                 result[counter++] = i;
             }
@@ -170,10 +194,10 @@ public class Board {
     public static void printOccupied(long board) {
         String reversedLong = longToReversedBinaryString(board);
 
-        for (int rank = 7; rank >= 0; rank--) {
+        for (int rank = LAST_RANK; rank >= 0; rank--) {
             logger.atInfo().log("{}: {}",
                 rank + 1,
-                reversedLong.substring(rank * 8, (rank + 1) * 8).replace('0', '.'));
+                reversedLong.substring(rank * FILES, (rank + 1) * FILES).replace('0', '.'));
         }
 
         logger.atInfo().log("   abcdefgh");
@@ -190,16 +214,16 @@ public class Board {
     // --------------------------- Instance Methods ---------------------------
 
     public void printOccupiedBoard() {
-        StringBuilder prettyBoard = new StringBuilder(64);
+        StringBuilder prettyBoard = new StringBuilder(SQUARES);
 
-        for (int i = 0; i < 64; i++) {
+        for (int i = 0; i < SQUARES; i++) {
             prettyBoard.insert(i, get(i));
         }
 
-        CharSequence[] ranks = new CharSequence[8];
+        CharSequence[] ranks = new CharSequence[RANKS];
 
-        for (int i = 7; i >= 0; i--) {
-            ranks[i] = prettyBoard.subSequence(i * 8, (i + 1) * 8).toString().replace("", " ");
+        for (int i = LAST_RANK; i >= 0; i--) {
+            ranks[i] = prettyBoard.subSequence(i * FILES, (i + 1) * FILES).toString().replace("", " ");
             logger.atDebug().log("{}: {}", i + 1, ranks[i]);
         }
         logger.atDebug().log("-+-----------------");
@@ -212,22 +236,22 @@ public class Board {
 
     private void populate(String fen) {
         char[] fenCh = fen.toCharArray();
-        int rank = 7;
-        int location = 56;
+        int rank = LAST_RANK;
+        int location = LAST_RANK_START;
 
         for (char element : fenCh) {
-            if (element == '/') {
+            if (element == RANK_SEPARATOR) {
                 if (Board.file(location) != 0)
                     throw new IllegalArgumentException("Invalid FEN: " + fen);
 
-                location = --rank * 8;
+                location = --rank * FILES;
 
                 continue;
             }
 
             // break if the fenCH[i] is a digit
             if (Character.isDigit(element)) {
-                location += Character.digit(element, 10);
+                location += Character.digit(element, DECIMAL_RADIX);
                 continue;
             }
 
@@ -267,22 +291,22 @@ public class Board {
      */
     private void setCacheBits(int boardIndex, long bit) {
         occupiedBoard |= bit;
-        if (boardIndex < 6) {
+        if (boardIndex < Piece.PIECE_TYPES_PER_SIDE) {
             whiteBoard |= bit;
             if (boardIndex != 0) whiteBoardWithoutKing |= bit;
-        } else if (boardIndex < 12) {
+        } else if (boardIndex < Piece.COLORED_PIECE_COUNT) {
             blackBoard |= bit;
-            if (boardIndex != 6) blackBoardWithoutKing |= bit;
+            if (boardIndex != Piece.PIECE_TYPES_PER_SIDE) blackBoardWithoutKing |= bit;
         }
     }
 
     private void clearCacheBits(int boardIndex, long bit) {
         long keep = ~bit;
         occupiedBoard &= keep;
-        if (boardIndex < 6) {
+        if (boardIndex < Piece.PIECE_TYPES_PER_SIDE) {
             whiteBoard &= keep;
             whiteBoardWithoutKing &= keep;
-        } else if (boardIndex < 12) {
+        } else if (boardIndex < Piece.COLORED_PIECE_COUNT) {
             blackBoard &= keep;
             blackBoardWithoutKing &= keep;
         }
@@ -290,7 +314,7 @@ public class Board {
 
     private void record(int op, int boardIndex, int location) {
         if (journalSize == journal.length) journal = Arrays.copyOf(journal, journal.length * 2);
-        journal[journalSize++] = op | (boardIndex << 11) | (pieceCache[location].getIndex() << 6) | location;
+        journal[journalSize++] = op | (boardIndex << BOARD_INDEX_SHIFT) | (pieceCache[location].getIndex() << PIECE_INDEX_SHIFT) | location;
     }
 
     /** The current journal position, to pass to rollback(). */
@@ -306,8 +330,8 @@ public class Board {
         assert mark >= 0 && mark <= journalSize : "rollback to " + mark + " beyond journal size " + journalSize;
         for (int i = journalSize - 1; i >= mark; i--) {
             int entry = journal[i];
-            int location = entry & 0x3f;
-            int boardIndex = (entry >>> 11) & 0xf;
+            int location = entry & LOCATION_MASK;
+            int boardIndex = (entry >>> BOARD_INDEX_SHIFT) & BOARD_INDEX_MASK;
             long bit = 1L << location;
 
             if ((entry & JOURNAL_SET) != 0) {
@@ -317,7 +341,7 @@ public class Board {
                 boards[boardIndex] |= bit;
                 setCacheBits(boardIndex, bit);
             }
-            pieceCache[location] = PIECE_BY_INDEX[(entry >>> 6) & 0x1f];
+            pieceCache[location] = PIECE_BY_INDEX[(entry >>> PIECE_INDEX_SHIFT) & PIECE_INDEX_MASK];
         }
         journalSize = mark;
     }
@@ -327,8 +351,8 @@ public class Board {
         // Mirrors calculateAllCacheBoards() exactly.
         long occupied = 0L, whiteNoKing = 0L, blackNoKing = 0L;
         for (int i = 0; i < boards.length; i++) occupied |= boards[i];
-        for (int i = 1; i < 6; i++) whiteNoKing |= boards[i];
-        for (int i = 7; i < 12; i++) blackNoKing |= boards[i];
+        for (int i = 1; i < Piece.PIECE_TYPES_PER_SIDE; i++) whiteNoKing |= boards[i];
+        for (int i = Piece.PIECE_TYPES_PER_SIDE + 1; i < Piece.COLORED_PIECE_COUNT; i++) blackNoKing |= boards[i];
         return occupied == occupiedBoard
             && whiteNoKing == whiteBoardWithoutKing
             && blackNoKing == blackBoardWithoutKing
@@ -542,7 +566,7 @@ public class Board {
     }
 
     public boolean blackHasAllOriginalPieces() {
-        return getPawnLocations(PlayerColor.BLACK).length == 8 &&
+        return getPawnLocations(PlayerColor.BLACK).length == INITIAL_PAWN_COUNT &&
             getRookLocations(PlayerColor.BLACK).length == 2 &&
             getKnightLocations(PlayerColor.BLACK).length == 2 &&
             getBishopLocations(PlayerColor.BLACK).length == 2 &&
@@ -565,7 +589,7 @@ public class Board {
     }
 
     public boolean whiteHasAllOriginalPieces() {
-        return getPawnLocations(PlayerColor.WHITE).length == 8 &&
+        return getPawnLocations(PlayerColor.WHITE).length == INITIAL_PAWN_COUNT &&
             getRookLocations(PlayerColor.WHITE).length == 2 &&
             getKnightLocations(PlayerColor.WHITE).length == 2 &&
             getBishopLocations(PlayerColor.WHITE).length == 2 &&
@@ -869,7 +893,7 @@ public class Board {
 
     private void whiteTwoStepsForward(MoveList<Move> playerMoves, long oneStep) {
         long twoStep = ((oneStep & Board.RANK_3) << RANK_STEP) & ~getOccupied();
-        int diff = -16;
+        int diff = -DOUBLE_RANK_STEP;
 
         for (int dest : Board.bitboardToArray(twoStep)) {
             Move m = new Move(Piece.WHITE_PAWN, dest + diff, dest, Move.NON_CAPTURE);
@@ -878,7 +902,7 @@ public class Board {
             enPassantMask &= Board.RANK_4;
 
             if(enPassantMask != 0) {
-                m.setEnPassant(dest - 8);
+                m.setEnPassant(dest - RANK_STEP);
             }
 
             playerMoves.add(m);
@@ -887,7 +911,7 @@ public class Board {
 
     private void blackTwoStepsForward(MoveList<Move> playerMoves, long oneStep) {
         long twoStep = ((oneStep & Board.RANK_6) >> RANK_STEP) & ~getOccupied();
-        int diff = 16;
+        int diff = DOUBLE_RANK_STEP;
 
         for (int dest : Board.bitboardToArray(twoStep)) {
             Move m = new Move(Piece.BLACK_PAWN, dest + diff, dest, Move.NON_CAPTURE);
@@ -896,7 +920,7 @@ public class Board {
             enPassantMask &= Board.RANK_5;
 
             if(enPassantMask != 0) {
-                m.setEnPassant(dest + 8);
+                m.setEnPassant(dest + RANK_STEP);
             }
 
             playerMoves.add(m);
@@ -905,7 +929,7 @@ public class Board {
 
     private long whitePawnOneStep(MoveList<Move> playerMoves) {
         long oneStep = (getWhitePawnBoard() << RANK_STEP) & ~getOccupied();
-        int diff = -8;
+        int diff = -RANK_STEP;
         Piece piece = Piece.WHITE_PAWN;
 
         // promotions
@@ -928,7 +952,7 @@ public class Board {
 
     private long blackPawnOneStep(MoveList<Move> playerMoves) {
         long oneStep = (getBlackPawnBoard() >> RANK_STEP) & ~getOccupied();
-        int diff = 8;
+        int diff = RANK_STEP;
         Piece piece = Piece.BLACK_PAWN;
 
         // promotions
@@ -1340,10 +1364,10 @@ public class Board {
 
     // implement a Forsyth-Edwards toString() method
     public String toFen() {
-        StringBuilder f = new StringBuilder(100);
+        StringBuilder f = new StringBuilder(TOFEN_CAPACITY);
 
-        int rank = 7;
-        int location = 56;
+        int rank = LAST_RANK;
+        int location = LAST_RANK_START;
         int max;
         int n;
         Piece p;
@@ -1352,7 +1376,7 @@ public class Board {
             p = get(location);
 
             if (p == Piece.EMPTY) {
-                max = 8 - file(location);
+                max = FILES - file(location);
                 n = this.nextPiece(location, max);
                 f.append(n - location); // use a number to show how many spaces are left
             } else {
@@ -1364,10 +1388,10 @@ public class Board {
 
             if (file(location) == 0) {
                 if (rank > 0) {
-                    f.append('/');
+                    f.append(RANK_SEPARATOR);
                 }
                 rank--;
-                location = rank * 8;
+                location = rank * FILES;
             }
         }
 
@@ -1378,7 +1402,7 @@ public class Board {
     protected int nextPiece(int location, int max) {
         int i = 1;
 
-        while (location + i < 64 &&
+        while (location + i < SQUARES &&
             i < max &&
             this.get(location + i) == Piece.EMPTY)
             i++;
