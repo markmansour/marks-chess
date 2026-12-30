@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Tag("UnitTest")
 public class BasicNegaMaxPlayerTest {
+    private static final int SEARCH_DEPTH = 3;
     @Test public void evaluatePicksMate() {
         BasicNegaMaxPlayer black = new BasicNegaMaxPlayer(PlayerColor.BLACK, new SimpleEvaluator());
         Game game = new Game("Bn6/2k4p/6q1/p4p1R/P1P2Kn1/4r1n1/5N2/6N1 b - -"); // black is winning.
@@ -49,7 +50,7 @@ public class BasicNegaMaxPlayerTest {
         Player one = new BasicNegaMaxPlayer(PlayerColor.WHITE, new SimpleEvaluator());
         one.setSearchDepth(2);
         Player two = new BasicNegaMaxPlayer(PlayerColor.BLACK, new SimpleEvaluator());
-        two.setSearchDepth(3);
+        two.setSearchDepth(SEARCH_DEPTH);
 
         game.play(one, two);
         game.printOccupied();

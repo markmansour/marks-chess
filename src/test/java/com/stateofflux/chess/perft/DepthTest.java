@@ -32,6 +32,51 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("PerformanceTest")
 public class DepthTest {
+    private static final int GROUP_D2 = 3;   // regex group numbers in the perftsuite.epd line pattern
+    private static final int GROUP_D3 = 4;
+    private static final int GROUP_D4 = 5;
+    private static final int GROUP_D5 = 6;
+    private static final int GROUP_D6 = 7;
+    private static final int EPD_LINE_COUNT = 126;
+
+    private static final int DEPTH_3 = 3;
+    private static final int DEPTH_4 = 4;
+    private static final int DEPTH_5 = 5;
+    private static final int DEPTH_6 = 6;
+    private static final int DEPTH_7 = 7;
+
+    // Published perft node counts for the starting position.
+    private static final int START_NODES_D1 = 20;
+    private static final int START_NODES_D2 = 400;
+    private static final int START_NODES_D3 = 8902;
+    private static final int START_NODES_D4 = 197281;
+    private static final int START_NODES_D5 = 4865609;
+    private static final int START_NODES_D6 = 119060324;
+    private static final long START_NODES_D7 = 3195901860L;
+
+    // Stockfish node counts for the testContextBetweenGames positions.
+    private static final int EP_B6_D1_NODES = 22;
+    private static final int EP_B6_D2_NODES = 398;
+    private static final int EP_B6_D3_NODES = 9432;
+    private static final int B7B5_BRANCH_D1_NODES = 22;
+    private static final int B7B5_BRANCH_D3_NODES = 9432;
+    private static final int AFTER_A4_A5_D2_NODES = 380;
+    private static final int AFTER_A4_A6_D3_NODES = 9312;
+    private static final int AFTER_A5_B6_D1_NODES = 19;
+    private static final long AFTER_A5_D4_NODES = 186257L;
+
+    // Working notes for the DebugTest harness(): the count expected after each move.
+    private static final long HARNESS_NODES_AFTER_A2A3 = 106743106;
+    private static final long HARNESS_NODES_AFTER_D7D5 = 7937327;
+    private static final long HARNESS_NODES_AFTER_A1A2 = 330672;
+    private static final long HARNESS_NODES_AFTER_C8H3 = 10896;
+    private static final long HARNESS_NODES_AFTER_G1H3 = 455;
+    private static final long HARNESS_NODES_AFTER_D8D6 = 19;
+
+    private static final long PROFILER_INTERVAL_NS = 1_000_000;
+    private static final int PROFILE_LINES = 100;
+    private static final long MILLIS_PER_SECOND = 1000L;
+
     private static final Logger LOGGER = LoggerFactory.getLogger(DepthTest.class);
     record PerftRecord(String FenString, int d1, int d2, int d3, int d4, int d5, int d6) {}
 
@@ -60,11 +105,11 @@ public class DepthTest {
                             new PerftRecord(
                                 m.group(1).strip(),
                                 Integer.parseInt(m.group(2)),
-                                Integer.parseInt(m.group(3)),
-                                Integer.parseInt(m.group(4)),
-                                Integer.parseInt(m.group(5)),
-                                Integer.parseInt(m.group(6)),
-                                m.group(7) == null ? -1 : Integer.parseInt(m.group(7))
+                                Integer.parseInt(m.group(GROUP_D2)),
+                                Integer.parseInt(m.group(GROUP_D3)),
+                                Integer.parseInt(m.group(GROUP_D4)),
+                                Integer.parseInt(m.group(GROUP_D5)),
+                                m.group(GROUP_D6) == null ? -1 : Integer.parseInt(m.group(GROUP_D6))
                             )
                         );
                     }
@@ -76,7 +121,7 @@ public class DepthTest {
             throw new RuntimeException(e);
         }
 
-        assertThat(perftRecords).as("every perftsuite.epd line parsed").hasSize(126);
+        assertThat(perftRecords).as("every perftsuite.epd line parsed").hasSize(EPD_LINE_COUNT);
 
     }
 
@@ -88,8 +133,8 @@ public class DepthTest {
         ArrayList<PerftRecord> list = new ArrayList<>();
         list.add(new PerftRecord(
             FenString.INITIAL_BOARD,
-            20,
-            400,8902,197281,4865609,119060324
+            START_NODES_D1,
+            START_NODES_D2,START_NODES_D3,START_NODES_D4,START_NODES_D5,START_NODES_D6
         ));
 
         return list;
@@ -116,13 +161,13 @@ public class DepthTest {
     // 6 sec 311 ms, 5 sec 464 ms, 4 sec 809ms
     // with undo: 336 ms (50 invalid moves)
     @Test public void firstRecordDepthThree() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
-        depthHelper(3, perftRecordsSizeOne());
+        depthHelper(DEPTH_3, perftRecordsSizeOne());
 
     }
 
     // using undo: 2 seconds
     @Test public void firstRecordDepthFour() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
-        depthHelper(4, perftRecordsSizeOne());
+        depthHelper(DEPTH_4, perftRecordsSizeOne());
 
     }
 
@@ -131,7 +176,7 @@ public class DepthTest {
     // 33 seconds => 4867157 nodes ~= 146 nodes per ms
     // 2922 ms and reviewed 4865609 nodes.  1665163 nodes/second
     @Test public void firstRecordDepthFive() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
-        depthHelper(5, perftRecordsSizeOne());
+        depthHelper(DEPTH_5, perftRecordsSizeOne());
     }
 
     // 1.4 seconds
@@ -148,7 +193,7 @@ public class DepthTest {
     // 3 mins 41 seconds
     // 2 seconds
     @Test public void allEpdExamplesToDepthOfThree() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
-        depthHelper(3, perftRecords);
+        depthHelper(DEPTH_3, perftRecords);
     }
 
     // after magic bitboards - 20 seconds.
@@ -156,16 +201,16 @@ public class DepthTest {
     // 5.5 seconds (34595 nodes/second) - but why so slow?  35% of execution time spent in JVM setup! (1/7/24)
     // 4 seconds
     @Test public void allEpdExamplesToDepthOfFour() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
-        depthHelper(4, perftRecords);
+        depthHelper(DEPTH_4, perftRecords);
     }
 
     @Test public void allEpdExamplesToDepthOfFiv() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
-        depthHelper(5, perftRecords);
+        depthHelper(DEPTH_5, perftRecords);
     }
 
     // about 2 seconds
     @Test public void startingPositionDepthFour() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
-        depthHelper(4, defaultBoard());
+        depthHelper(DEPTH_4, defaultBoard());
     }
 
     /*
@@ -187,20 +232,20 @@ public class DepthTest {
      1853 ms and reviewed 4865609 nodes.  2625800 nodes/second (2,606,110 and 2,518,431 and 2,679,300) - use inbuild bitcount function and reuse arrays
      */
     @Test public void startingPositionDepthFive() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
-        depthHelper(5, defaultBoard());
+        depthHelper(DEPTH_5, defaultBoard());
     }
 
     @Test public void startingPositionDepthFiveSimple() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
-        simplifiedDepthTest(5, FenString.INITIAL_BOARD, 4865609);
+        simplifiedDepthTest(DEPTH_5, FenString.INITIAL_BOARD, START_NODES_D5);
     }
 
     @Test public void startingPositionDepthSixSimple() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
-        simplifiedDepthTest(6, FenString.INITIAL_BOARD, 119060324);
+        simplifiedDepthTest(DEPTH_6, FenString.INITIAL_BOARD, START_NODES_D6);
     }
 
     // ran for 910498 ms and reviewed 3195901860 nodes.  3510059 nodes/second (within IntelliJ, which is slower than on the command line).
     @Test public void startingPositionDepthSevenSimple() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
-        simplifiedDepthTest(7, FenString.INITIAL_BOARD, 3195901860L);
+        simplifiedDepthTest(DEPTH_7, FenString.INITIAL_BOARD, START_NODES_D7);
     }
 
     // Nodes searched: 119060324
@@ -211,7 +256,7 @@ public class DepthTest {
     // ran for 30357 ms and reviewed 119060324 nodes.  3922005 nodes/second - improved perft to not process depth 1 moves.
     @Test
     public void startingPositionDepthSix() throws InvocationTargetException, NoSuchMethodException, IllegalAccessException, IOException {
-        depthHelper(6, defaultBoard());
+        depthHelper(DEPTH_6, defaultBoard());
     }
 
     @Test public void testContextBetweenGames() {
@@ -221,9 +266,9 @@ public class DepthTest {
         // position startpos
         // go perft 5
         Game depth0 = new Game();
-        assertThat(depth0.perftAtRoot(5).values()
+        assertThat(depth0.perftAtRoot(DEPTH_5).values()
             .stream()
-            .reduce(0L, Long::sum)).isEqualTo(4865609);
+            .reduce(0L, Long::sum)).isEqualTo(START_NODES_D5);
 
         // ucinewgame
         // position fen "rnbqkbnr/1ppppppp/p7/P7/8/8/1PPPPPPP/RNBQKBNR b KQkq -" moves b7b5
@@ -231,7 +276,7 @@ public class DepthTest {
         Game depth4 = new Game("rnbqkbnr/2pppppp/p7/Pp6/8/8/1PPPPPPP/RNBQKBNR w KQkq b6");
         assertThat(depth4.perftAtRoot(1).values()
             .stream()
-            .reduce(0L, Long::sum)).isEqualTo(22);
+            .reduce(0L, Long::sum)).isEqualTo(EP_B6_D1_NODES);
 
 
         // ucinewgame
@@ -239,23 +284,23 @@ public class DepthTest {
         // go perft 2
         Game depth3 = new Game("rnbqkbnr/1ppppppp/p7/P7/8/8/1PPPPPPP/RNBQKBNR b KQkq -");
         actual = depth3.perftAtRoot(2);
-        assertThat(actual.get("b7b5")).isEqualTo(22);  // stockfish reports 22
+        assertThat(actual.get("b7b5")).isEqualTo(B7B5_BRANCH_D1_NODES);  // stockfish reports 22
         assertThat(actual.values()
             .stream()
-            .reduce(0L, Long::sum)).isEqualTo(380);
+            .reduce(0L, Long::sum)).isEqualTo(AFTER_A4_A5_D2_NODES);
 
         // ucinewgame
         // position fen "rnbqkbnr/pppppppp/8/8/P7/8/1PPPPPPP/RNBQKBNR b KQkq -" moves a7a6
         // go perft 3
         Game depth2 = new Game("rnbqkbnr/1ppppppp/p7/8/P7/8/1PPPPPPP/RNBQKBNR w KQkq -");
-        assertThat(depth2.perftAtRoot(3).values()
+        assertThat(depth2.perftAtRoot(DEPTH_3).values()
             .stream()
-            .reduce(0L, Long::sum)).isEqualTo(9312);
+            .reduce(0L, Long::sum)).isEqualTo(AFTER_A4_A6_D3_NODES);
 
         Game temp2 = new Game("rnbqkbnr/2pppppp/pP6/8/8/8/1PPPPPPP/RNBQKBNR b KQkq -");
         assertThat(temp2.perftAtRoot(1).values()
             .stream()
-            .reduce(0L, Long::sum)).isEqualTo(19);
+            .reduce(0L, Long::sum)).isEqualTo(AFTER_A5_B6_D1_NODES);
 
         // ucinewgame
         // position fen rnbqkbnr/1ppppppp/p7/P7/8/8/1PPPPPPP/RNBQKBNR b KQkq - 0 1 moves b7b5 a5b6
@@ -263,23 +308,23 @@ public class DepthTest {
         Game temp = new Game("rnbqkbnr/2pppppp/p7/Pp6/8/8/1PPPPPPP/RNBQKBNR w KQkq b6");
         assertThat(temp.perftAtRoot(1).values()
             .stream()
-            .reduce(0L, Long::sum)).isEqualTo(22);
+            .reduce(0L, Long::sum)).isEqualTo(EP_B6_D1_NODES);
         assertThat(temp.perftAtRoot(2).values()
             .stream()
-            .reduce(0L, Long::sum)).isEqualTo(398);  // a5b6 for me is 20, for stockfish it is 19
-        assertThat(temp.perftAtRoot(3).values()
+            .reduce(0L, Long::sum)).isEqualTo(EP_B6_D2_NODES);  // a5b6 for me is 20, for stockfish it is 19
+        assertThat(temp.perftAtRoot(DEPTH_3).values()
             .stream()
-            .reduce(0L, Long::sum)).isEqualTo(9432);
+            .reduce(0L, Long::sum)).isEqualTo(EP_B6_D3_NODES);
 
         // ucinewgame
         // position fen "rnbqkbnr/1ppppppp/p7/P7/8/8/1PPPPPPP/RNBQKBNR b KQkq -" moves a2a4
         // go perft 4
         Game depth1 = new Game("rnbqkbnr/1ppppppp/p7/P7/8/8/1PPPPPPP/RNBQKBNR b KQkq - 0 1");
-        actual = depth1.perftAtRoot(4);
-        assertThat(actual.get("b7b5")).isEqualTo(9432);  // stockfish reports 9432, my engine 9456
+        actual = depth1.perftAtRoot(DEPTH_4);
+        assertThat(actual.get("b7b5")).isEqualTo(B7B5_BRANCH_D3_NODES);  // stockfish reports 9432, my engine 9456
         assertThat(actual.values()
             .stream()
-            .reduce(0L, Long::sum)).isEqualTo(186257L);
+            .reduce(0L, Long::sum)).isEqualTo(AFTER_A5_D4_NODES);
     }
 
     @Test void returnSameResultsWhenRunTwiceInARow() {
@@ -289,43 +334,43 @@ public class DepthTest {
         Game temp = new Game("rnbqkbnr/2pppppp/p7/Pp6/8/8/1PPPPPPP/RNBQKBNR w KQkq b6");
         assertThat(temp.perftAtRoot(1).values()
             .stream()
-            .reduce(0L, Long::sum)).isEqualTo(22);
+            .reduce(0L, Long::sum)).isEqualTo(EP_B6_D1_NODES);
         assertThat(temp.perftAtRoot(1).values()
             .stream()
-            .reduce(0L, Long::sum)).isEqualTo(22);
+            .reduce(0L, Long::sum)).isEqualTo(EP_B6_D1_NODES);
     }
 
     // debugging harness: expected counts are working notes
     @Tag("DebugTest")  // opt-in: mvn test -Dtest.groups=DebugTest -Dtest.excludedGroups=
     @SuppressWarnings("PMD.UnusedAssignment")  // each expected value is a note for the next step
     @Test void harness() {
-        int depth = 7;
-        long expected = 3195901860L;
+        int depth = DEPTH_7;
+        long expected = START_NODES_D7;
 
         Game game = new Game(FenString.INITIAL_BOARD);
         game.moveLongNotation("a2a3");  // white move - 106743106 - depth 6
         depth--;
-        expected = 106743106;  // I think actual will be 106743106;
+        expected = HARNESS_NODES_AFTER_A2A3;  // I think actual will be 106743106;
 
         game.moveLongNotation("d7d5");  // black move - 106743106 - depth 5
         depth--;
-        expected = 7937327;  // I think actual will be 7937386;
+        expected = HARNESS_NODES_AFTER_D7D5;  // I think actual will be 7937386;
 
         game.moveLongNotation("a1a2");  // white move - 330675 - depth 4
         depth--;
-        expected = 330672;  // I think actual will be 7937386;
+        expected = HARNESS_NODES_AFTER_A1A2;  // I think actual will be 7937386;
 
         game.moveLongNotation("c8h3");  // black move - 330675 - depth 3
         depth--;
-        expected = 10896;  // I think actual will be 10899;
+        expected = HARNESS_NODES_AFTER_C8H3;  // I think actual will be 10899;
 
         game.moveLongNotation("g1h3");  // white move - 330675 - depth 2
         depth--;
-        expected = 455;  // I think actual will be 456;
+        expected = HARNESS_NODES_AFTER_G1H3;  // I think actual will be 456;
 
         game.moveLongNotation("d8d6");  // black move - 330675 - depth 1
         depth--;
-        expected = 19;  // I think actual will be 20 - continans e1c8!!! white king to black rook with blockers!
+        expected = HARNESS_NODES_AFTER_D8D6;  // I think actual will be 20 - continans e1c8!!! white king to black rook with blockers!
 
         SortedMap<String, Long> actual = game.perftAtRoot(depth);
 
@@ -351,19 +396,19 @@ public class DepthTest {
         if (!PROFILE) return;
         java.nio.file.Files.createDirectories(java.nio.file.Path.of("profile"));
         if (asyncProfiler == null) asyncProfiler = AsyncProfiler.getInstance();  // loads the native library only when profiling
-        asyncProfiler.start(Events.CPU, 1_000_000);
+        asyncProfiler.start(Events.CPU, PROFILER_INTERVAL_NS);
     }
 
     private void stopProfiler(String methodName, long startTime) throws IOException {
         if (!PROFILE) return;
-        LOGGER.debug(asyncProfiler.dumpFlat(100));
+        LOGGER.debug(asyncProfiler.dumpFlat(PROFILE_LINES));
         asyncProfiler.execute("stop,file=./profile/profile" + methodName + "-" + startTime + ".html");
     }
 
     private void logThroughput(String methodName, long startTime, long totalNodes) {
         long millis = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startTime));
         LOGGER.info("{}: ran for {} ms and reviewed {} nodes.  {} nodes/second",
-            methodName, millis, totalNodes, (totalNodes * 1000L) / millis);
+            methodName, millis, totalNodes, (totalNodes * MILLIS_PER_SECOND) / millis);
     }
 
     private void depthHelper(int depth, ArrayList<PerftRecord> perftRecords) throws NoSuchMethodException, InvocationTargetException, IllegalAccessException, IOException {

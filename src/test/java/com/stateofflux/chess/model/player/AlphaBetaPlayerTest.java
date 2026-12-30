@@ -15,6 +15,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("UnitTest")
 @SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 public class AlphaBetaPlayerTest {
+    private static final int SEARCH_DEPTH = 4;
+    private static final int WIN_IN_SIX_PLY_DEPTH = 6;
+    private static final int EXPECTED_FROM_SQUARE = 7;
+    private static final int START_FULL_MOVE_NUMBER = 27;
     final static Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     @BeforeEach
@@ -55,12 +59,12 @@ public class AlphaBetaPlayerTest {
         Game game = new Game("1n2k1n1/r2p3r/b1p1ppp1/p6p/3K4/8/8/7q b - - 0 30");
         Evaluator evaluator = new SimpleEvaluator();
         Player two = new AlphaBetaPlayer(PlayerColor.BLACK, evaluator);
-        two.setSearchDepth(4);
+        two.setSearchDepth(SEARCH_DEPTH);
 
         // white's turn (player one)
         // winning move is black:h1e1, white:d4c5 (their only move), black:e1b4 - checkmate
         Move move = two.getNextMove(game);
-        assertThat(move.getFrom()).isEqualTo(7);  // doesn't use the evaluator, so I don't know the dest only the from.
+        assertThat(move.getFrom()).isEqualTo(EXPECTED_FROM_SQUARE);  // doesn't use the evaluator, so I don't know the dest only the from.
     }
 
     @Test public void testFromWinningPositionForBlack() {
@@ -69,9 +73,9 @@ public class AlphaBetaPlayerTest {
         Evaluator evaluator = new SimpleEvaluator();
         Player one = new RandomMovePlayer(PlayerColor.WHITE, evaluator);
         Player two = new AlphaBetaPlayer(PlayerColor.BLACK, evaluator);
-        two.setSearchDepth(6);
+        two.setSearchDepth(WIN_IN_SIX_PLY_DEPTH);
 
-        assertThat(game.getFullMoveCounter()).isEqualTo(27);
+        assertThat(game.getFullMoveCounter()).isEqualTo(START_FULL_MOVE_NUMBER);
         game.play(one, two);
         game.printOccupied();
 
@@ -88,7 +92,7 @@ public class AlphaBetaPlayerTest {
         Player one = new AlphaBetaPlayer(PlayerColor.WHITE, evaluator);
         one.setSearchDepth(2);
         Player two = new AlphaBetaPlayer(PlayerColor.BLACK, evaluator);
-        two.setSearchDepth(4);
+        two.setSearchDepth(SEARCH_DEPTH);
 
         game.play(one, two);
         game.printOccupied();
@@ -105,7 +109,7 @@ public class AlphaBetaPlayerTest {
         Evaluator evaluator = new SimpleEvaluator();
 
         Player one = new AlphaBetaPlayer(PlayerColor.WHITE, evaluator);
-        one.setSearchDepth(4);
+        one.setSearchDepth(SEARCH_DEPTH);
         Player two = new AlphaBetaPlayerWithTT(PlayerColor.BLACK, evaluator);
         two.setSearchDepth(2);
 
@@ -122,11 +126,11 @@ public class AlphaBetaPlayerTest {
 
         Evaluator evaluator = new SimpleEvaluator();
         Player one = new AlphaBetaPlayer(PlayerColor.WHITE, evaluator);
-        one.setSearchDepth(4);
+        one.setSearchDepth(SEARCH_DEPTH);
 
         Evaluator chessAi = new ChessAIEvaluator();
         Player two = new AlphaBetaPlayer(PlayerColor.BLACK, chessAi);
-        two.setSearchDepth(4);
+        two.setSearchDepth(SEARCH_DEPTH);
 
         game.play(one, two);
         game.printOccupied();

@@ -82,6 +82,10 @@ Tests
   transposition-table scores, depths and keys are `private static final` constants in each test,
   kept as independent literals rather than derived from the production constants they check; input
   squares use `Square`.
+* Search, time-management, perft and UCI tests use named constants likewise: perft node counts
+  and depths, time budgets and limits, hash sizes, and `SearchCorrectnessTest` now feeds its seven
+  positions through `@MethodSource` over the position array (same cases). No test changed what it
+  asserts.
 
 Build and tools
 * CI (build, CodeQL, perf) runs on Corretto 27, as the AWS tournament hosts do; the code still

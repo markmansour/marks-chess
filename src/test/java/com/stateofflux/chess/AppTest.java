@@ -17,6 +17,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("UnitTest")
 @SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 class AppTest {
+    private static final int MIN_BESTMOVES_FOR_GO_FORMS = 6;
+    private static final int MIN_BESTMOVES_AFTER_MALFORMED = 4;
+    private static final int HASH_REQUEST_MB = 100;
+    private static final int HASH_REQUEST_ROUNDED_MB = 64;
+    private static final int HASH_REQUEST_HUGE_MB = 100000;
+    private static final int HASH_MAX_MB = 256;
+    private static final int HASH_EXACT_MB = 16;
+    private static final int HASH_SECOND_MB = 32;
+    private static final int BYTES_PER_MB = 1024 * 1024;
+    private static final int BYTES_PER_TT_SLOT = 8;
+
     InputStream sysInBackup;
     PrintStream sysOutBackup;
     OutputStream baos;
@@ -126,7 +137,7 @@ class AppTest {
         App app = ttApp();
         String out = run(app, "uci\nposition startpos\ngo\ngo infinite\ngo depth 3\ngo movetime 100\n"
             + "go wtime 1000 btime 1000\ngo wtime 5000 winc 100 movestogo 1\n");
-        assertThat(out.split("bestmove", -1).length - 1).isGreaterThanOrEqualTo(6);
+        assertThat(out.split("bestmove", -1).length - 1).isGreaterThanOrEqualTo(MIN_BESTMOVES_FOR_GO_FORMS);
         assertThat(app.getWhitePlayer().getSearchDepth()).isEqualTo(2);   // depth override restored
     }
 
@@ -147,7 +158,7 @@ class AppTest {
             + "position startpos moves x\ngo depth 1\n"
             + "position startpos moves e9e5\ngo depth 1\n"
             + "position fen 7k/5K2/8/8/8/8/8/R7 b - - 0 1 moves h8h7 zz a1h1\ngo depth 3\n");
-        assertThat(out.split("bestmove", -1).length - 1).isGreaterThanOrEqualTo(4);
+        assertThat(out.split("bestmove", -1).length - 1).isGreaterThanOrEqualTo(MIN_BESTMOVES_AFTER_MALFORMED);
         assertThat(out).contains("bestmove a1h1");   // moves after the bad one are ignored
     }
 
@@ -176,23 +187,23 @@ class AppTest {
     }
 
     @Test public void hashOptionRoundsDownToPowerOfTwoAndClamps() {
-        assertThat(App.normalizeHashMb(100)).isEqualTo(64);
+        assertThat(App.normalizeHashMb(HASH_REQUEST_MB)).isEqualTo(HASH_REQUEST_ROUNDED_MB);
         assertThat(App.normalizeHashMb(0)).isEqualTo(1);
-        assertThat(App.normalizeHashMb(100000)).isEqualTo(256);
-        assertThat(App.normalizeHashMb(16)).isEqualTo(16);
+        assertThat(App.normalizeHashMb(HASH_REQUEST_HUGE_MB)).isEqualTo(HASH_MAX_MB);
+        assertThat(App.normalizeHashMb(HASH_EXACT_MB)).isEqualTo(HASH_EXACT_MB);
     }
 
     @Test public void setoptionHashResizesOnceAndMoveOverheadParses() throws Exception {
         App app = ttApp();
         var white = (AlphaBetaPlayerWithTT) app.getWhitePlayer();
         run(app, "setoption name Move Overhead value 50\nsetoption name Hash value 100\nposition startpos\n");
-        assertThat(white.getTtHashSize()).isEqualTo(64 * 1024 * 1024 / 8);
+        assertThat(white.getTtHashSize()).isEqualTo(HASH_REQUEST_ROUNDED_MB * BYTES_PER_MB / BYTES_PER_TT_SLOT);
     }
 
     @Test public void setoptionHashAppliesWithoutAnotherPosition() throws Exception {
         App app = ttApp();
         var black = (AlphaBetaPlayerWithTT) app.getBlackPlayer();
         run(app, "position startpos\nsetoption name Hash value 32\n");
-        assertThat(black.getTtHashSize()).isEqualTo(32 * 1024 * 1024 / 8);
+        assertThat(black.getTtHashSize()).isEqualTo(HASH_SECOND_MB * BYTES_PER_MB / BYTES_PER_TT_SLOT);
     }
 }

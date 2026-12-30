@@ -16,11 +16,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("UnitTest")
 public class HashMoveOrderingToggleTest {
+    private static final int SEARCH_DEPTH = 4;
+    private static final long NO_TIMEOUT_MINUTES = 5;
+
 
     private AlphaBetaPlayerWithTT player(boolean hashMoveOrdering) {
         AlphaBetaPlayerWithTT player = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, new PestoEvaluator());
-        player.setSearchDepth(4);
-        player.setIncrement(TimeUnit.MINUTES.toNanos(5));   // effectively no timeout for a fixed-depth search
+        player.setSearchDepth(SEARCH_DEPTH);
+        player.setIncrement(TimeUnit.MINUTES.toNanos(NO_TIMEOUT_MINUTES));   // effectively no timeout for a fixed-depth search
         player.setHashMoveOrdering(hashMoveOrdering);
         return player;
     }

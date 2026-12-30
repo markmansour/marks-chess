@@ -20,6 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("UnitTest")
 public class HashMoveOrderingTest {
+    private static final int NON_FIRST_MOVE_INDEX = 5;
+    private static final int START_POSITION_MOVE_COUNT = 20;
+
 
     private AlphaBetaPlayerWithTT player() {
         return new AlphaBetaPlayerWithTT(PlayerColor.WHITE, new PestoEvaluator());
@@ -29,7 +32,7 @@ public class HashMoveOrderingTest {
         Game game = new Game();
         MoveList<Move> moves = game.generateMoves();
 
-        Move target = moves.get(5);                       // some move that is not already first
+        Move target = moves.get(NON_FIRST_MOVE_INDEX);                       // some move that is not already first
         // Reconstruct the move the way the TT would hand it back.
         Move hashMove = Move.buildFrom(target.toLong());
 
@@ -37,7 +40,7 @@ public class HashMoveOrderingTest {
 
         assertThat(moves.get(0).getFrom()).isEqualTo(target.getFrom());
         assertThat(moves.get(0).getTo()).isEqualTo(target.getTo());
-        assertThat(moves).hasSize(20);                    // nothing added or dropped
+        assertThat(moves).hasSize(START_POSITION_MOVE_COUNT);                    // nothing added or dropped
     }
 
     @Test public void illegalHashMoveLeavesTheListUnchanged() {

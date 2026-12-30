@@ -17,6 +17,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("UnitTest")
 @SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 class AlphaBetaPlayerWithTTTest {
+    private static final int UNLIMITED_DEPTH = 100;   // effectively "search until the clock stops it"
+    private static final int HIGH_DEBUG_SEARCH_DEPTH = 200;
+    private static final long LONG_INCREMENT_SECONDS = 5;
+    private static final int SEARCH_DEPTH = 4;
+    private static final int DEPTH_3 = 3;
+    private static final int DEPTH_4 = 4;
+    private static final int DEPTH_5 = 5;
+    private static final int BYTES_PER_MB = 1024 * 1024;
+    private static final int BYTES_PER_TT_SLOT = 8;
+
     final static Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     @BeforeEach
@@ -34,12 +44,12 @@ class AlphaBetaPlayerWithTTTest {
 
         Evaluator simpleEvaluator = new SimpleEvaluator();
         AlphaBetaPlayerWithTT one = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, simpleEvaluator);
-        one.setSearchDepth(100);
-        one.setIncrement(TimeUnit.SECONDS.toNanos(5));
+        one.setSearchDepth(UNLIMITED_DEPTH);
+        one.setIncrement(TimeUnit.SECONDS.toNanos(LONG_INCREMENT_SECONDS));
 
         Evaluator pestoEvaluator = new PestoEvaluator();
         AlphaBetaPlayerWithTT two = new AlphaBetaPlayerWithTT(PlayerColor.BLACK, pestoEvaluator);
-        two.setSearchDepth(100);
+        two.setSearchDepth(UNLIMITED_DEPTH);
         two.setIncrement(TimeUnit.SECONDS.toNanos(1));
 
         game.play(one, two);
@@ -63,7 +73,7 @@ class AlphaBetaPlayerWithTTTest {
 
         Move nextMove;
         int i;
-        int max = 4;
+        int max = SEARCH_DEPTH;
 
         game = new Game(whiteWinningWhiteTurn);
         for(i = 1; i <= max; i++) {
@@ -101,19 +111,19 @@ class AlphaBetaPlayerWithTTTest {
         nextMove = white.getNextMove(game);
         assertThat(nextMove.toLongSan()).containsAnyOf("e5f7", "g5g7");  // is coming back as f8g7, but e5f7 wins the game.  This works for standard AlphaBetaPlayer.
 
-        i = 3;
+        i = DEPTH_3;
         MDC.put("ply", "debug3");
         white.setSearchDepth(i);
         nextMove = white.getNextMove(game);
         assertThat(nextMove.toLongSan()).containsAnyOf("e5f7", "g5g7");  // is coming back as f8g7, but e5f7 wins the game.  This works for standard AlphaBetaPlayer.
 
-        i = 4;
+        i = DEPTH_4;
         MDC.put("ply", "debug4");
         white.setSearchDepth(i);
         nextMove = white.getNextMove(game);
         assertThat(nextMove.toLongSan()).containsAnyOf("e5f7", "g5g7");  // is coming back as f8g7, but e5f7 wins the game.  This works for standard AlphaBetaPlayer.
 
-        i = 5;
+        i = DEPTH_5;
         MDC.put("ply", "debug5");
         white.setSearchDepth(i);
         nextMove = white.getNextMove(game);
@@ -152,7 +162,7 @@ class AlphaBetaPlayerWithTTTest {
         assertThat(nextMove.toLongSan()).containsAnyOf("e5f7", "g5g7");  // is coming back as f8g7, but e5f7 wins the game.  This works for standard AlphaBetaPlayer.
 */
 
-        i = 5;
+        i = DEPTH_5;
         MDC.put("ply", "debug5");
         white.setSearchDepth(i);
         nextMove = white.getNextMove(game);
@@ -167,12 +177,12 @@ class AlphaBetaPlayerWithTTTest {
         Evaluator evaluator = new SimpleEvaluator();
 
         AlphaBetaPlayerWithTT white = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, evaluator);
-        white.setIncrement(TimeUnit.SECONDS.toNanos(5));  // 1 second
-        white.setSearchDepth(100);
+        white.setIncrement(TimeUnit.SECONDS.toNanos(LONG_INCREMENT_SECONDS));  // 1 second
+        white.setSearchDepth(UNLIMITED_DEPTH);
 
         AlphaBetaPlayerWithTT black = new AlphaBetaPlayerWithTT(PlayerColor.BLACK, evaluator);
-        black.setIncrement(TimeUnit.SECONDS.toNanos(5));  // 1 second
-        black.setSearchDepth(200);
+        black.setIncrement(TimeUnit.SECONDS.toNanos(LONG_INCREMENT_SECONDS));  // 1 second
+        black.setSearchDepth(HIGH_DEBUG_SEARCH_DEPTH);
 
         Move bestMove = white.getNextMove(game);
         logger.info("Best move is: {}", bestMove);  // this should NOT be h1g1 or a1b1
@@ -182,7 +192,7 @@ class AlphaBetaPlayerWithTTTest {
         Evaluator evaluator = new SimpleEvaluator();
         AlphaBetaPlayerWithTT player = new AlphaBetaPlayerWithTT(PlayerColor.BLACK, evaluator);
         int initialHashSize = player.getTtHashSize();
-        int mbToEntries = 1024 * 1024 / 8;
+        int mbToEntries = BYTES_PER_MB / BYTES_PER_TT_SLOT;
         assertThat(initialHashSize).isEqualTo(TranspositionTable.DEFAULT_HASH_SIZE_IN_MB * mbToEntries);
         int resizedMb = TranspositionTable.DEFAULT_HASH_SIZE_IN_MB * HASH_RESIZE_FACTOR;  // differs from the default, so the table is rebuilt
         player.setHashInMb(resizedMb);
@@ -196,8 +206,8 @@ class AlphaBetaPlayerWithTTTest {
         AlphaBetaPlayerWithTT white = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, evaluator);
         Player black = new AlphaBetaPlayerWithTT(PlayerColor.BLACK, evaluator);
 
-        white.setIncrement(TimeUnit.SECONDS.toNanos(5));  // 1 second
-        white.setSearchDepth(200);
+        white.setIncrement(TimeUnit.SECONDS.toNanos(LONG_INCREMENT_SECONDS));  // 1 second
+        white.setSearchDepth(HIGH_DEBUG_SEARCH_DEPTH);
 
         Move bestMove = black.getNextMove(game);
         logger.info("Best move is: {}", bestMove);
@@ -209,7 +219,7 @@ class AlphaBetaPlayerWithTTTest {
             Game game = new Game();
             Evaluator evaluator = new SimpleEvaluator();
             AlphaBetaPlayerWithTT one = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, evaluator);
-            one.setSearchDepth(4);
+            one.setSearchDepth(SEARCH_DEPTH);
 
             one.getNextMove(game);
 
@@ -250,7 +260,7 @@ class AlphaBetaPlayerWithTTTest {
         Evaluator evaluator = new ChessAIEvaluator();
 
         AlphaBetaPlayerWithTT white = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, evaluator);
-        white.setSearchDepth(4);
+        white.setSearchDepth(SEARCH_DEPTH);
 
         game.moveLongNotation("g1h3");
         game.moveLongNotation("c7c6");

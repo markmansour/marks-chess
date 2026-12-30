@@ -4,9 +4,10 @@ import com.stateofflux.chess.model.Game;
 import com.stateofflux.chess.model.Move;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.ArrayList;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -18,6 +19,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("UnitTest")
 class SearchCorrectnessTest {
+    private static final int ROOT_REPEATS = 5;
+    private static final int MATE_SCORE_MARGIN = 1_000;      // "not mate" means well clear of -MATE_VALUE
+    private static final int EN_PASSANT_GAIN_MARGIN = 50;    // a pawn capture beats the static score by more than this
+    private static final int PROMOTION_GAIN_MARGIN = 500;    // a queen promotion beats the static score by more than this
+
+    /** Indices into FENS, one parameterized case per position. */
+    static IntStream fenIndices() {
+        return IntStream.range(0, FENS.length);
+    }
+
     /**
      * LMR and null-move pruning are deliberately inexact, so the exact comparisons run at the deepest
      * depth neither applies at. Their effect is measured by node benchmarks and Elo instead.
@@ -36,20 +47,20 @@ class SearchCorrectnessTest {
     };
 
     /** The move played scores as well as the best move found by plain alpha-beta. */
-    @ParameterizedTest @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    @ParameterizedTest @MethodSource("fenIndices")
     void playedMoveIsAsGoodAsPlainAlphaBetaBest(int i) {
         int depth = EXACT_DEPTH;
         Game g = new Game(FENS[i]);
         int best = plainScore(g, depth);
         // Repeated so a random root tie-break (the old bug) is caught, not just sometimes caught.
-        for (int run = 0; run < 5; run++) {
+        for (int run = 0; run < ROOT_REPEATS; run++) {
             Move played = player(g, depth).getNextMove(g);
             assertThat(scoreOf(FENS[i], played, depth)).as("run %d", run).isEqualTo(best);
         }
     }
 
     /** With iterative deepening and the TT, the root score equals the exact minimax score. */
-    @ParameterizedTest @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    @ParameterizedTest @MethodSource("fenIndices")
     void ttRootScoreEqualsPlainAlphaBeta(int i) {
         int depth = EXACT_DEPTH;
         Game g = new Game(FENS[i]);
@@ -80,7 +91,7 @@ class SearchCorrectnessTest {
     void checkWithAQuietEscapeIsNotMate() {
         Game g = new Game("R6k/8/8/8/8/8/8/K7 b - - 0 1");
         int score = player(g, 1).quiesce(g, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, 0);
-        assertThat(score).isGreaterThan(-Evaluator.MATE_VALUE + 1_000);
+        assertThat(score).isGreaterThan(-Evaluator.MATE_VALUE + MATE_SCORE_MARGIN);
     }
 
     /** En passant is the only capture; quiescence finds it. */
@@ -88,7 +99,7 @@ class SearchCorrectnessTest {
     void enPassantIsSearched() {
         Game g = new Game("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
         AlphaBetaPlayerWithTT p = player(g, 1);
-        assertThat(p.quiesce(g, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, 0)).isGreaterThan(p.evaluate(g, 0) + 50);
+        assertThat(p.quiesce(g, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, 0)).isGreaterThan(p.evaluate(g, 0) + EN_PASSANT_GAIN_MARGIN);
     }
 
     /** A quiet promotion is searched. */
@@ -96,7 +107,7 @@ class SearchCorrectnessTest {
     void quietPromotionIsSearched() {
         Game g = new Game("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
         AlphaBetaPlayerWithTT p = player(g, 1);
-        assertThat(p.quiesce(g, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, 0)).isGreaterThan(p.evaluate(g, 0) + 500);
+        assertThat(p.quiesce(g, Evaluator.MIN_VALUE, Evaluator.MAX_VALUE, 0)).isGreaterThan(p.evaluate(g, 0) + PROMOTION_GAIN_MARGIN);
     }
 
     /** Exact score: the same search with the TT (and so hash-move ordering) switched off. */
@@ -122,7 +133,7 @@ class SearchCorrectnessTest {
      * PVS and the alpha-beta cutoffs are exact: the search score equals a plain full-width negamax
      * (no window, no table, no ordering), sharing only quiescence at the leaves.
      */
-    @ParameterizedTest @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    @ParameterizedTest @MethodSource("fenIndices")
     void searchScoreEqualsFullWidthNegamax(int i) {
         int depth = EXACT_DEPTH;
         Game g = new Game(FENS[i]);

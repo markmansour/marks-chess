@@ -14,17 +14,30 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Tag("UnitTest")
 class TimeoutTest {
+    private static final long DEADLINE_NODES = 5_000;
+    private static final long INITIAL_INCREMENT_MINUTES = 5;
+    private static final int UNREACHABLE_DEPTH = 30;      // only a deadline can stop a search this deep
+    private static final int SEARCH_DEPTH = 3;
+    private static final int NODE_COUNT_FLOOR = 1_000;    // depth 3 completes: far more than one check interval
+    private static final long EXPECTED_DEFAULT_INCREMENT_SECONDS = 5;
+    private static final long SHORT_BUDGET_MS = 100;
+    private static final long PROMPT_RETURN_LIMIT_MS = 2_000;
+    private static final int CHECK_INTERVAL_SLACK = 64;
+    private static final int SINGLE_MOVE_SEARCH_DEPTH = 6;
+    private static final int HASH_MB = 16;
+    private static final int SMALLER_HASH_MB = 8;
+
     private static final String MIDDLEGAME = "r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R w KQ - 0 8";
 
     @Test void timeoutFiresWithinOneCheckIntervalOfTheDeadline() {
-        long deadlineNodes = 5_000;
+        long deadlineNodes = DEADLINE_NODES;
         AtomicReference<AlphaBetaPlayerWithTT> ref = new AtomicReference<>();
         // fake clock: 0 until the search has visited deadlineNodes nodes, then far past the allocation
         AlphaBetaPlayerWithTT player = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, new PestoEvaluator(),
-            TimeUnit.MINUTES.toNanos(5),
+            TimeUnit.MINUTES.toNanos(INITIAL_INCREMENT_MINUTES),
             () -> ref.get() != null && ref.get().getNodesVisited() >= deadlineNodes ? TimeUnit.HOURS.toNanos(1) : 0L);
         ref.set(player);
-        player.setSearchDepth(30);
+        player.setSearchDepth(UNREACHABLE_DEPTH);
         player.setIncrement(TimeUnit.SECONDS.toNanos(1));
 
         Move m = player.getNextMove(new Game(MIDDLEGAME));
@@ -32,39 +45,39 @@ class TimeoutTest {
         assertThat(m).isNotNull();
         assertThat(player.getNodesVisited())
             .isGreaterThanOrEqualTo((int) deadlineNodes)
-            .isLessThanOrEqualTo((int) deadlineNodes + AlphaBetaPlayerWithTT.TIME_CHECK_INTERVAL + 64);
+            .isLessThanOrEqualTo((int) deadlineNodes + AlphaBetaPlayerWithTT.TIME_CHECK_INTERVAL + CHECK_INTERVAL_SLACK);
     }
 
     @Test void noDeadlineNeverTimesOut() {
         AlphaBetaPlayerWithTT player = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, new PestoEvaluator(),
-            TimeUnit.MINUTES.toNanos(5), () -> Long.MAX_VALUE / 2);
-        player.setSearchDepth(3);
+            TimeUnit.MINUTES.toNanos(INITIAL_INCREMENT_MINUTES), () -> Long.MAX_VALUE / 2);
+        player.setSearchDepth(SEARCH_DEPTH);
         player.setNoDeadline();
         assertThat(player.getIncrement()).isEqualTo(Timer.NO_DEADLINE);
         player.getNextMove(new Game(MIDDLEGAME));
         // depth 3 completes: far more than one check interval of nodes
-        assertThat(player.getNodesVisited()).isGreaterThan(1_000);
+        assertThat(player.getNodesVisited()).isGreaterThan(NODE_COUNT_FLOOR);
     }
 
     @Test void unsetIncrementKeepsFiveSecondDefault() {
         AlphaBetaPlayerWithTT player = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, new PestoEvaluator());
-        assertThat(player.getIncrement()).isEqualTo(TimeUnit.SECONDS.toNanos(5));
+        assertThat(player.getIncrement()).isEqualTo(TimeUnit.SECONDS.toNanos(EXPECTED_DEFAULT_INCREMENT_SECONDS));
     }
 
     @Test void hundredMillisecondBudgetReturnsPromptly() {
         AlphaBetaPlayerWithTT player = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, new PestoEvaluator());
-        player.setSearchDepth(30);
+        player.setSearchDepth(UNREACHABLE_DEPTH);
         player.setIncrement(TimeUnit.SECONDS.toNanos(1));
         player.getNextMove(new Game(MIDDLEGAME));   // warm-up (JIT)
 
-        player.setIncrement(TimeUnit.MILLISECONDS.toNanos(100));
+        player.setIncrement(TimeUnit.MILLISECONDS.toNanos(SHORT_BUDGET_MS));
         long start = System.nanoTime();
         player.getNextMove(new Game(MIDDLEGAME));
         long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
 
         // Wall-clock, so the bound is loose to survive GC and CI contention. Without a working
         // deadline a depth-30 search runs for minutes, so 2 s still catches a broken timeout.
-        assertThat(elapsedMs).isLessThan(2_000);
+        assertThat(elapsedMs).isLessThan(PROMPT_RETURN_LIMIT_MS);
     }
 
     @Test void singleLegalMoveIsReturnedWithoutSearching() {
@@ -72,7 +85,7 @@ class TimeoutTest {
         Game game = new Game(fen);
         assertThat(game.generateMoves()).hasSize(1);
         AlphaBetaPlayerWithTT player = new AlphaBetaPlayerWithTT(PlayerColor.BLACK, new PestoEvaluator());
-        player.setSearchDepth(6);
+        player.setSearchDepth(SINGLE_MOVE_SEARCH_DEPTH);
 
         Move m = player.getNextMove(game);
 
@@ -83,11 +96,11 @@ class TimeoutTest {
 
     @Test void settingSameHashSizeKeepsTheTable() {
         AlphaBetaPlayerWithTT player = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, new PestoEvaluator());
-        player.setHashInMb(16);
+        player.setHashInMb(HASH_MB);
         TranspositionTable before = player.getTranspositionTable();
-        player.setHashInMb(16);
+        player.setHashInMb(HASH_MB);
         assertThat(player.getTranspositionTable()).isSameAs(before);
-        player.setHashInMb(8);
+        player.setHashInMb(SMALLER_HASH_MB);
         assertThat(player.getTranspositionTable()).isNotSameAs(before);
     }
 }

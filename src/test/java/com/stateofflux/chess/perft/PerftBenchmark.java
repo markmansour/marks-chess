@@ -33,6 +33,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("PerformanceTest")
 public class PerftBenchmark {
+    private static final int WARMUP_DEPTH = 4;
+    private static final int EPD_SUITE_DEPTH = 4;
+    private static final long MILLIS_PER_SECOND = 1000;
+
     private static final Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     static final Path JSON = Path.of("perf-results", "perft-bench.json");
@@ -61,7 +65,7 @@ public class PerftBenchmark {
 
     @Test public void measureThroughput() throws IOException {
         // Warm up the JIT before timing anything.
-        new Game(FenString.INITIAL_BOARD).perft(4);
+        new Game(FenString.INITIAL_BOARD).perft(WARMUP_DEPTH);
 
         logger.atWarn().log(String.format("%-14s %12s %8s %14s", "position", "nodes", "ms", "nodes/sec"));
         List<String> metrics = new ArrayList<>();
@@ -73,13 +77,13 @@ public class PerftBenchmark {
 
             assertThat(nodes).as("perft %s", c.name()).isEqualTo(c.expectedNodes());
 
-            long nps = nodes * 1000 / millis;
+            long nps = nodes * MILLIS_PER_SECOND / millis;
             logger.atWarn().log(String.format("%-14s %12d %8d %14d", c.name(), nodes, millis, nps));
             metrics.add(String.format(
                 "  {\"name\": \"perft %s\", \"unit\": \"nodes/sec\", \"value\": %d}", c.name(), nps));
         }
 
-        metrics.add(measureEpdSuite(4));
+        metrics.add(measureEpdSuite(EPD_SUITE_DEPTH));
 
         writeJson(metrics);
     }
@@ -106,7 +110,7 @@ public class PerftBenchmark {
         String name = "epd-suite d" + depth;
         assertThat(nodes).as("perft %s", name).isEqualTo(expectedNodes);
 
-        long nps = nodes * 1000 / millis;
+        long nps = nodes * MILLIS_PER_SECOND / millis;
         logger.atWarn().log(String.format("%-14s %12d %8d %14d", name, nodes, millis, nps));
         return String.format("  {\"name\": \"perft %s\", \"unit\": \"nodes/sec\", \"value\": %d}", name, nps);
     }
