@@ -46,13 +46,17 @@ public record GoParams(Long wtime, Long btime, Long winc, Long binc, Integer mov
     /** Values are clamped to [0, MAX_VALUE] so later arithmetic cannot overflow or go negative. */
     static final long MAX_VALUE = 1_000_000_000L;
 
+    // Checked only after Long.parseLong fails: an integer too long for a long clamps to 0 or MAX_VALUE.
+    private static final String OVERFLOW_LOW_REGEX = "-\\d+";
+    private static final String OVERFLOW_HIGH_REGEX = "\\+?\\d+";
+
     private static Long parseLong(String s) {
         try {
             return Math.max(0, Math.min(MAX_VALUE, Long.parseLong(s)));
         } catch (NumberFormatException e) {
             // An integer too long for a long is still a number: clamp it rather than drop it.
-            if (s.matches("-\\d+")) return 0L;
-            if (s.matches("\\+?\\d+")) return MAX_VALUE;
+            if (s.matches(OVERFLOW_LOW_REGEX)) return 0L;
+            if (s.matches(OVERFLOW_HIGH_REGEX)) return MAX_VALUE;
             return null;
         }
     }

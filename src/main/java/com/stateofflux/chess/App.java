@@ -28,6 +28,15 @@ public class App
     private long moveOverheadMs = TimeManager.DEFAULT_MOVE_OVERHEAD_MS;
     static final int MIN_HASH_MB = 1;
     static final int MAX_HASH_MB = 256;
+    private static final int MAX_MOVE_OVERHEAD_MS = 5000;
+    private static final long MILLIS_PER_SECOND = 1000L;
+    private static final int PERFT_COMMAND_LENGTH = 3;   // go perft <depth>
+    private static final String PERFT_TOKEN = "perft";
+    private static final String FEN_TOKEN = "fen";
+    private static final String NAME_TOKEN = "name";
+    private static final String VALUE_TOKEN = "value";
+    private static final String HASH_OPTION = "Hash";
+    private static final String MOVE_OVERHEAD_OPTION = "Move Overhead";
 
     /*
      * To run this from the command line:
@@ -132,7 +141,7 @@ public class App
                         game = new Game();
                     }
 
-                    if(lineParts.length == 3 && "perft".equals(lineParts[1])) {
+                    if(lineParts.length == PERFT_COMMAND_LENGTH && PERFT_TOKEN.equals(lineParts[1])) {
                         perft(lineParts, game);
                     } else {
                         // Note: `stop` is not supported. The search runs on the input thread, so it
@@ -174,7 +183,7 @@ public class App
                     int movesAt = java.util.Arrays.asList(lineParts).indexOf("moves");
                     int fenEnd = movesAt < 0 ? lineParts.length : movesAt;
                     String fen = FenString.INITIAL_BOARD;
-                    if (lineParts.length > 2 && "fen".equals(lineParts[1]))
+                    if (lineParts.length > 2 && FEN_TOKEN.equals(lineParts[1]))
                         fen = String.join(" ", java.util.Arrays.copyOfRange(lineParts, 2, fenEnd));
 
                     // A malformed FEN or move must not kill the UCI loop. A bad FEN falls back to the
@@ -230,7 +239,7 @@ public class App
 
         long nodesPerSecond;
         if(TimeUnit.NANOSECONDS.toMillis(endTime - startTime) > 0)
-            nodesPerSecond = (perftCount * 1000L) / TimeUnit.NANOSECONDS.toMillis(endTime - startTime);
+            nodesPerSecond = (perftCount * MILLIS_PER_SECOND) / TimeUnit.NANOSECONDS.toMillis(endTime - startTime);
         else
             nodesPerSecond = 0;
 
@@ -272,8 +281,8 @@ public class App
         // setoption name <id, may contain spaces> [value <x>]
         int nameIdx = -1, valueIdx = parts.length;
         for (int i = 1; i < parts.length; i++) {
-            if (nameIdx < 0 && "name".equals(parts[i])) nameIdx = i;
-            else if (nameIdx >= 0 && "value".equals(parts[i])) { valueIdx = i; break; }
+            if (nameIdx < 0 && NAME_TOKEN.equals(parts[i])) nameIdx = i;
+            else if (nameIdx >= 0 && VALUE_TOKEN.equals(parts[i])) { valueIdx = i; break; }
         }
         if (nameIdx < 0 || valueIdx >= parts.length - 1)
             return;
@@ -281,13 +290,13 @@ public class App
         String value = parts[valueIdx + 1];
 
         try {
-            if ("Hash".equalsIgnoreCase(name)) {
+            if (HASH_OPTION.equalsIgnoreCase(name)) {
                 hashSize = normalizeHashMb(Long.parseLong(value));
                 whitePlayer.setHashInMb(hashSize);   // apply now: a GUI may send go without another position
                 blackPlayer.setHashInMb(hashSize);
                 logger.atDebug().log("set hash size to {}", hashSize);
-            } else if ("Move Overhead".equalsIgnoreCase(name)) {
-                moveOverheadMs = Math.max(0, Math.min(5000, Long.parseLong(value)));
+            } else if (MOVE_OVERHEAD_OPTION.equalsIgnoreCase(name)) {
+                moveOverheadMs = Math.max(0, Math.min(MAX_MOVE_OVERHEAD_MS, Long.parseLong(value)));
                 logger.atDebug().log("set move overhead to {}ms", moveOverheadMs);
             }
         } catch (NumberFormatException e) {

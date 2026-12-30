@@ -35,6 +35,8 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     private int hashSizeInMb = TranspositionTable.DEFAULT_HASH_SIZE_IN_MB;
     private int timeCheckCounter;
 
+    private static final String MDC_PLY_KEY = "ply";
+
     /** Nodes between clock reads. Must be a power of two. */
     static final int TIME_CHECK_INTERVAL = 256;
 
@@ -142,8 +144,8 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         List<Move> bestVariation = new ArrayList<>();
 
         // Set the ply unless the caller has already set the ply string
-        if(xml.isDebugEnabled() && MDC.getCopyOfContextMap() != null && !MDC.getCopyOfContextMap().containsKey("ply"))
-            MDC.put("ply", String.format("%03d", game.getClock()));
+        if(xml.isDebugEnabled() && MDC.getCopyOfContextMap() != null && !MDC.getCopyOfContextMap().containsKey(MDC_PLY_KEY))
+            MDC.put(MDC_PLY_KEY, String.format("%03d", game.getClock()));
 
         uci_logger.atDebug().log("info string depth set to {}; increment set to {}ms", maxDepth, getIncrement() == Timer.NO_DEADLINE ? -1 : TimeUnit.NANOSECONDS.toMillis(getIncrement()));
 
@@ -191,7 +193,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         xml.atDebug().log("</chess>");
 
         if(xml.isDebugEnabled())
-            MDC.remove("ply");
+            MDC.remove(MDC_PLY_KEY);
 
         logger.atDebug().log("best variation: {}", bestVariation);
         principalVariation = bestVariation;

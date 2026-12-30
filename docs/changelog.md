@@ -55,6 +55,12 @@ Search
   transposition table's entry layout, the XorShift PRNG shifts and multiplier, SAN parsing
   characters and castling strings in `Game`, and the PGN escape character. No behaviour change:
   perft and node counts are identical.
+* Evaluation, time management and UCI use named constants: the PeSTO source tables are
+  `private static final` (the tables the constructor derives stay per-instance), with
+  `VERTICAL_FLIP_MASK` and `MAX_PHASE`; `TimeManager` names its overhead cap and increment share
+  (same integer arithmetic order); UCI tokens and option names in `App`, `GoParams`' regexes, the
+  check bonus in `ChessAIEvaluator` and `AppArgs` option order are named. No main-code magic numbers
+  remain. No behaviour change: perft and node counts are identical.
 
 Tests
 * No skipped tests. `BasicNegaMaxPlayerTest` and

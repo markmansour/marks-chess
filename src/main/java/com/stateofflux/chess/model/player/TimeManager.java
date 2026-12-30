@@ -4,6 +4,9 @@ package com.stateofflux.chess.model.player;
 public final class TimeManager {
     public static final int DEFAULT_MOVE_OVERHEAD_MS = 30;
     static final int DEFAULT_MOVES_TO_GO = 30;
+    private static final int OVERHEAD_REMAINING_DIVISOR = 10;   // overhead never exceeds 1/10 of the time left
+    private static final int INCREMENT_NUMERATOR = 3;            // spend 3/4 of the increment
+    private static final int INCREMENT_DENOMINATOR = 4;
 
     private TimeManager() {}
 
@@ -16,9 +19,9 @@ public final class TimeManager {
 
         long remaining = Math.max(0, Math.min(cap, remainingMs));
         int mtg = (movesToGo != null && movesToGo > 0) ? movesToGo : DEFAULT_MOVES_TO_GO;
-        long overhead = Math.min(overheadMs, remaining / 10);
+        long overhead = Math.min(overheadMs, remaining / OVERHEAD_REMAINING_DIVISOR);
 
-        long budget = remaining / mtg + incMs * 3 / 4;
+        long budget = remaining / mtg + incMs * INCREMENT_NUMERATOR / INCREMENT_DENOMINATOR;
         budget = Math.min(budget, remaining / 2);
         budget -= overhead;
         budget = Math.max(budget, 1);
