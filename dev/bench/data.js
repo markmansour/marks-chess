@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798664529808,
+  "lastUpdate": 1798664612367,
   "repoUrl": "https://github.com/markmansour/marks-chess",
   "entries": {
     "Perft throughput": [
@@ -1285,6 +1285,45 @@ window.BENCHMARK_DATA = {
           {
             "name": "perft epd-suite d4",
             "value": 23555951,
+            "unit": "nodes/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "119617370+markmansour@users.noreply.github.com",
+            "name": "Mark Mansour",
+            "username": "markmansour"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "115563e603f7ddb17076e661a8be0fb19111f121",
+          "message": "Merge pull request #82 from markmansour/dependabot/maven/org.apache.maven.plugins-maven-surefire-plugin-3.7.0\n\nBump org.apache.maven.plugins:maven-surefire-plugin from 3.6.1 to 3.7.0",
+          "timestamp": "2026-12-30T13:03:00-08:00",
+          "tree_id": "72c50fd025cf9d254fcabf708394a6d79e6126fd",
+          "url": "https://github.com/markmansour/marks-chess/commit/115563e603f7ddb17076e661a8be0fb19111f121"
+        },
+        "date": 1798664611735,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "perft startpos d5",
+            "value": 15348924,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft kiwipete d4",
+            "value": 20844913,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft epd-suite d4",
+            "value": 21948903,
             "unit": "nodes/sec"
           }
         ]
