@@ -9,6 +9,9 @@ import java.util.regex.Pattern;
 
 
 public class Pgn {
+
+    private static final String PROPRIETARY_ESCAPE = "%";  // escape char for proprietary use
+    private static final int TOKENS_PER_MOVE = 3;          // move number, white move, black move
     private final Map<String, String> tagPairs = new HashMap<>();
     private final List<PgnMove> moves;
 
@@ -28,7 +31,7 @@ public class Pgn {
 
             // phase 1 - read the tag pairs (headers)
             while(line != null && !line.isBlank()) {
-                if ((line.startsWith("%"))) continue;  // escape char for proprietary use - ignore the line
+                if ((line.startsWith(PROPRIETARY_ESCAPE))) continue;  // escape char for proprietary use - ignore the line
                 Matcher m = tagPairsPattern.matcher(line);
                 boolean found = m.find();
                 if (!found) break;
@@ -73,8 +76,8 @@ public class Pgn {
         while(index < tokens.length) {
             if (index + 1 < tokens.length) whiteMove = tokens[index + 1];
             blackMove =  (index + 2 < tokens.length) ? tokens[index + 2] : "";
-            moves.add(new PgnMove(index == 0 ? 1 : (index / 3) + 1, whiteMove, blackMove, ""));
-            index += 3;
+            moves.add(new PgnMove(index == 0 ? 1 : (index / TOKENS_PER_MOVE) + 1, whiteMove, blackMove, ""));
+            index += TOKENS_PER_MOVE;
         }
         
         return moves;

@@ -4,6 +4,24 @@ import com.stateofflux.chess.model.pieces.PawnMoves;
 import com.stateofflux.chess.model.pieces.Piece;
 
 public class Move {
+
+    // Packed long layout (see toLong): each field's width in bits, and its offset from bit 0.
+    private static final int PIECE_BITS = 4;
+    private static final int SQUARE_BITS = 6;
+    private static final int EN_PASSANT_BITS = 7;  // must hold NO_EN_PASSANT_VALUE (64)
+    private static final int CASTLING_BITS = 1;
+    private static final int FROM_SHIFT = PIECE_BITS;
+    private static final int TO_SHIFT = 12;
+    private static final int SECONDARY_FROM_SHIFT = 20;
+    private static final int SECONDARY_TO_SHIFT = 28;
+    private static final int EN_PASSANT_SHIFT = 36;
+    private static final int PROMOTION_SHIFT = 48;
+    private static final int CAPTURE_SHIFT = PROMOTION_SHIFT + PIECE_BITS;
+    private static final int CASTLING_SHIFT = 56;
+    private static final long PIECE_MASK = (1L << PIECE_BITS) - 1;
+    private static final long SQUARE_MASK = (1L << SQUARE_BITS) - 1;
+    private static final long EN_PASSANT_MASK = (1L << EN_PASSANT_BITS) - 1;
+    private static final long CASTLING_MASK = (1L << CASTLING_BITS) - 1;
     public static final boolean CAPTURE = true;
     public static final boolean NON_CAPTURE = false;
     // private static final int PROMOTION_FLAG = 2;
@@ -59,37 +77,37 @@ public class Move {
         long hash = 0;
 
         hash |= this.getPiece().getIndex();
-        hash |= ((long) this.getFrom()) << 4;
-        hash |= ((long) this.getTo()) << 12;
-        hash |= ((long) this.getSecondaryFrom()) << 20;
-        hash |= ((long) this.getSecondaryTo()) << 28;
-        hash |= ((long) this.getEnPassantTarget()) << 36;
+        hash |= ((long) this.getFrom()) << FROM_SHIFT;
+        hash |= ((long) this.getTo()) << TO_SHIFT;
+        hash |= ((long) this.getSecondaryFrom()) << SECONDARY_FROM_SHIFT;
+        hash |= ((long) this.getSecondaryTo()) << SECONDARY_TO_SHIFT;
+        hash |= ((long) this.getEnPassantTarget()) << EN_PASSANT_SHIFT;
 
         if(isPromoting())
-            hash |= ((long) this.getPromotionPiece().getIndex()) << 48;
+            hash |= ((long) this.getPromotionPiece().getIndex()) << PROMOTION_SHIFT;
         else
-            hash |= ((long) Piece.EMPTY.getIndex()) << 48;
+            hash |= ((long) Piece.EMPTY.getIndex()) << PROMOTION_SHIFT;
 
         if(isCapture())
-           hash |= ((long) this.getCapturePiece().getIndex()) << 52;
+           hash |= ((long) this.getCapturePiece().getIndex()) << CAPTURE_SHIFT;
         else
-            hash |= ((long) Piece.EMPTY.getIndex()) << 52;
+            hash |= ((long) Piece.EMPTY.getIndex()) << CAPTURE_SHIFT;
 
-        hash |= ((long) (this.isCastling() ? 1 : 0)) << 56;
+        hash |= ((long) (this.isCastling() ? 1 : 0)) << CASTLING_SHIFT;
 
         return hash;
     }
 
     public static Move buildFrom(long hash) {
-        Piece piece = Piece.getPieceByIndex((int) (hash & 0xF));
-        int from = (int) ((hash >> 4) & 0x3F);
-        int to = (int) ((hash >> 12) & 0x3F);
-        int secondaryFrom = (int) ((hash >> 20) & 0x3F);
-        int secondaryTo = (int) ((hash >> 28) & 0x3F);
-        int enPassantTarget = (int) ((hash >> 36) & 0x7F);
-        Piece promotionPiece = Piece.getPieceByIndex((int) ((hash >> 48) & 0xF));
-        Piece capturePiece = Piece.getPieceByIndex((int) ((hash >> 52) & 0xF));
-        boolean castling = ((hash >> 56) & 1) == 1;
+        Piece piece = Piece.getPieceByIndex((int) (hash & PIECE_MASK));
+        int from = (int) ((hash >> FROM_SHIFT) & SQUARE_MASK);
+        int to = (int) ((hash >> TO_SHIFT) & SQUARE_MASK);
+        int secondaryFrom = (int) ((hash >> SECONDARY_FROM_SHIFT) & SQUARE_MASK);
+        int secondaryTo = (int) ((hash >> SECONDARY_TO_SHIFT) & SQUARE_MASK);
+        int enPassantTarget = (int) ((hash >> EN_PASSANT_SHIFT) & EN_PASSANT_MASK);
+        Piece promotionPiece = Piece.getPieceByIndex((int) ((hash >> PROMOTION_SHIFT) & PIECE_MASK));
+        Piece capturePiece = Piece.getPieceByIndex((int) ((hash >> CAPTURE_SHIFT) & PIECE_MASK));
+        boolean castling = ((hash >> CASTLING_SHIFT) & CASTLING_MASK) == 1;
 
         Move m = new Move(piece, from, to, !capturePiece.isEmpty());
 
@@ -146,26 +164,26 @@ public class Move {
         int destination = getTo();
 
         // if the pawn is on their home position && if the destination is two moves away
-        if (location >= 8 && location <= 15 && destination - location == 16) { // two moves away
+        if (location >= Square.A2 && location <= Square.H2 && destination - location == Board.DOUBLE_RANK_STEP) { // two moves away
 
-            if (destination < 31 &&
+            if (destination < Square.H4 &&
                 (((1L << (destination + 1)) & blackPawns) != 0))  // black pawn on the east
-                setEnPassant(location + 8);
+                setEnPassant(location + Board.RANK_STEP);
 
-            if (destination > 24 &&
+            if (destination > Square.A4 &&
                 (((1L << (destination - 1)) & blackPawns) != 0))  // black pawn on the west
-                setEnPassant(location + 8);
+                setEnPassant(location + Board.RANK_STEP);
 
-        } else if (location >= 48 && location <= 55 && destination - location == -16) {
+        } else if (location >= Square.A7 && location <= Square.H7 && destination - location == -Board.DOUBLE_RANK_STEP) {
 
             // set the en passant target
-            if (destination < 39 &&
+            if (destination < Square.H5 &&
                 (((1L << (destination + 1)) & whitePawns) != 0))
-                setEnPassant(location - 8);
+                setEnPassant(location - Board.RANK_STEP);
 
-            if (destination > 32 &&
+            if (destination > Square.A5 &&
                 (((1L << (destination - 1)) & whitePawns) != 0))
-                setEnPassant(location - 8);
+                setEnPassant(location - Board.RANK_STEP);
 
         } else {
             // reset the en passant target

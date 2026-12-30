@@ -50,6 +50,11 @@ Search
   `RANK_STEP` and `FILE_STEP`) with named board-edge limits, castling squares from `CastlingHelper`,
   en passant offsets from `DIAGONAL_STEP` and `ANTI_DIAGONAL_STEP`, magic-bitboard table sizes, and
   `Long.SIZE` for the magic shifts. No behaviour change: perft and node counts are identical.
+* Game state, move packing and hashing use named constants: `Move`'s packed-long field widths,
+  offsets and masks (the en passant field stays 7 bits to hold the sentinel 64), the
+  transposition table's entry layout, the XorShift PRNG shifts and multiplier, SAN parsing
+  characters and castling strings in `Game`, and the PGN escape character. No behaviour change:
+  perft and node counts are identical.
 
 Tests
 * No skipped tests. `BasicNegaMaxPlayerTest` and

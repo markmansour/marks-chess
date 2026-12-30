@@ -14,6 +14,18 @@ import org.slf4j.LoggerFactory;
  * validation layer of the Board object.
  */
 public class Game {
+
+    private static final int SQUARE_LENGTH = 2;                       // "e4"
+    private static final int LONG_NOTATION_NO_PROMOTION_LENGTH = 2 * SQUARE_LENGTH;  // "e2e4"
+    private static final int LONG_NOTATION_PROMOTION_LENGTH = LONG_NOTATION_NO_PROMOTION_LENGTH + 1;  // "b7b8Q"
+    private static final int SAN_SQUARE_AND_SUFFIX_LENGTH = SQUARE_LENGTH + 1;  // destination plus one check/mate marker
+    private static final char FIRST_RANK_CHAR = '1';
+    private static final char LAST_RANK_CHAR = '8';
+    private static final char FIRST_FILE_CHAR = 'a';
+    private static final char LAST_FILE_CHAR = 'h';
+    private static final String QUEEN_SIDE_CASTLE_SAN = "O-O-O";
+    private static final String KING_SIDE_CASTLE_SAN = "O-O";
+    private static final int SPINNING_CLOCK_LIMIT = 4000;
     final static Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     private static final int MOVE_LIST_CAPACITY = 220;
     /** The 50-move rule, in halfmoves: a draw once this many pass without a capture or pawn move. */
@@ -466,8 +478,8 @@ public class Game {
     public void moveLongNotation(String action) {
         String from, to;
         from = action.substring(0,2);
-        to = action.substring(2, 4);
-        Piece promotion = (action.length() == 5) ? Piece.getPieceByPieceChar(action.substring(4,5)) : null;
+        to = action.substring(SQUARE_LENGTH, LONG_NOTATION_NO_PROMOTION_LENGTH);
+        Piece promotion = (action.length() == LONG_NOTATION_PROMOTION_LENGTH) ? Piece.getPieceByPieceChar(action.substring(LONG_NOTATION_NO_PROMOTION_LENGTH, LONG_NOTATION_PROMOTION_LENGTH)) : null;
 
         int fromSquare = FenString.squareToLocation(from);
         int toSquare = FenString.squareToLocation(to);
@@ -475,7 +487,7 @@ public class Game {
 
         Move m = new Move(piece, fromSquare, toSquare, board.get(toSquare) != Piece.EMPTY);
 
-        if((piece == Piece.WHITE_PAWN && toSquare >= 56) || (piece == Piece.BLACK_PAWN && toSquare <= 7))
+        if((piece == Piece.WHITE_PAWN && toSquare >= Square.A8) || (piece == Piece.BLACK_PAWN && toSquare <= Square.H1))
             m.setPromotion(promotion);
         else {
             updateMoveForCastling(m);
@@ -670,17 +682,17 @@ public class Game {
         int to = m.getTo();
 
         // if it is a castling
-        if (from == 4) { // e1 -> 4
-            if (to == 6 && board.canCastlingWhiteKingSide()) { // g1
-                m.setCastling(7, 5);
-            } else if (to == 2 && board.canCastlingWhiteQueenSide()) { // b1
-                m.setCastling(0, 3);
+        if (from == CastlingHelper.WHITE_INITIAL_KING_LOCATION) { // e1
+            if (to == CastlingHelper.WHITE_KING_SIDE_CASTLING_KING_LOCATION && board.canCastlingWhiteKingSide()) { // g1
+                m.setCastling(CastlingHelper.WHITE_KING_SIDE_INITIAL_ROOK_LOCATION, CastlingHelper.WHITE_KING_SIDE_CASTLING_ROOK_LOCATION);
+            } else if (to == CastlingHelper.WHITE_QUEEN_SIDE_CASTLING_KING_LOCATION && board.canCastlingWhiteQueenSide()) { // b1
+                m.setCastling(CastlingHelper.WHITE_QUEEN_SIDE_INITIAL_ROOK_LOCATION, CastlingHelper.WHITE_QUEEN_SIDE_CASTLING_ROOK_LOCATION);
             }
-        } else if (from == 60) { // g8 || b8
-            if (to == 62 && board.canCastlingBlackKingSide()) {
-                m.setCastling(63, 61);
-            } else if (to == 58 && board.canCastlingBlackQueenSide()) {
-                m.setCastling(56, 59);
+        } else if (from == CastlingHelper.BLACK_INITIAL_KING_LOCATION) { // g8 || b8
+            if (to == CastlingHelper.BLACK_KING_SIDE_CASTLING_KING_LOCATION && board.canCastlingBlackKingSide()) {
+                m.setCastling(CastlingHelper.BLACK_KING_SIDE_INITIAL_ROOK_LOCATION, CastlingHelper.BLACK_KING_SIDE_CASTLING_ROOK_LOCATION);
+            } else if (to == CastlingHelper.BLACK_QUEEN_SIDE_CASTLING_KING_LOCATION && board.canCastlingBlackQueenSide()) {
+                m.setCastling(CastlingHelper.BLACK_QUEEN_SIDE_INITIAL_ROOK_LOCATION, CastlingHelper.BLACK_QUEEN_SIDE_CASTLING_ROOK_LOCATION);
             }
         }
     }
@@ -711,7 +723,7 @@ public class Game {
 
         int takeMarker = action.contains("x") ? 1 : 0;
         String sourceHint = switch (action.charAt(action.length() - 1)) {
-            case '+', '*', '#' -> action.substring(0, action.length() - 3 - takeMarker);
+            case '+', '*', '#' -> action.substring(0, action.length() - SAN_SQUARE_AND_SUFFIX_LENGTH - takeMarker);
             default -> action.substring(0, action.length() - 2 - takeMarker);
         };
 
@@ -735,9 +747,9 @@ public class Game {
         switch(sourceHintWithoutPiece.length()) {
             case 1:
                 firstChar = sourceHintWithoutPiece.charAt(0);
-                if(firstChar >= '1' && firstChar <= '8')
+                if(firstChar >= FIRST_RANK_CHAR && firstChar <= LAST_RANK_CHAR)
                     rankSpecified = firstChar;
-                else if (firstChar >= 'a' && firstChar <= 'h') {
+                else if (firstChar >= FIRST_FILE_CHAR && firstChar <= LAST_FILE_CHAR) {
                     fileSpecified = firstChar;
                 }
                 break;
@@ -770,12 +782,12 @@ public class Game {
             PieceMovesInterface pm = piece.generateMoves(this.board, tempLocation, board.getCastlingRights(), board.getEnPassantTarget());
 
             // if the piece being reviewed isn't in the rank specified then skip over it
-            if (rankSpecified != 0 && (('1' + (Board.rank(tempLocation))) != rankSpecified)) {
+            if (rankSpecified != 0 && ((FIRST_RANK_CHAR + (Board.rank(tempLocation))) != rankSpecified)) {
                 continue;
             }
 
             // if the piece being reviewed isn't in the file specified then skip over it
-            if (fileSpecified != 0 && (('a' + Board.file(tempLocation)) != fileSpecified)) {
+            if (fileSpecified != 0 && ((FIRST_FILE_CHAR + Board.file(tempLocation)) != fileSpecified)) {
                 continue;
             }
 
@@ -807,7 +819,7 @@ public class Game {
         int secondaryDestinationLocation = -1;
         Move move;
 
-        if ("O-O-O".equals(action)) {  // queen side castling
+        if (QUEEN_SIDE_CASTLE_SAN.equals(action)) {  // queen side castling
             if (this.getActivePlayerColor() == PlayerColor.BLACK) {
                 castlingPiece = Piece.BLACK_KING;
                 sourceLocation = CastlingHelper.BLACK_INITIAL_KING_LOCATION;
@@ -821,7 +833,7 @@ public class Game {
                 secondarySourceLocation = CastlingHelper.WHITE_QUEEN_SIDE_INITIAL_ROOK_LOCATION;
                 secondaryDestinationLocation = CastlingHelper.WHITE_QUEEN_SIDE_CASTLING_ROOK_LOCATION;
             }
-        } else if ("O-O".equals(action)) { // king side castle
+        } else if (KING_SIDE_CASTLE_SAN.equals(action)) { // king side castle
             if (this.getActivePlayerColor() == PlayerColor.BLACK) {
                 castlingPiece = Piece.BLACK_KING;
                 sourceLocation = CastlingHelper.BLACK_INITIAL_KING_LOCATION;
@@ -967,7 +979,7 @@ public class Game {
     }
 
     private boolean isSpinning() {
-        return this.clock > 4000;
+        return this.clock > SPINNING_CLOCK_LIMIT;
     }
 
     public boolean exceededMoves() {
