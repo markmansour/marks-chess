@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798664026982,
+  "lastUpdate": 1798664520175,
   "repoUrl": "https://github.com/markmansour/marks-chess",
   "entries": {
     "Perft throughput": [
@@ -1168,6 +1168,45 @@ window.BENCHMARK_DATA = {
           {
             "name": "perft epd-suite d4",
             "value": 16149985,
+            "unit": "nodes/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "119617370+markmansour@users.noreply.github.com",
+            "name": "Mark Mansour",
+            "username": "markmansour"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6f7b34a1e28e55ff7c10b70973bb771024b739db",
+          "message": "Merge pull request #81 from markmansour/dependabot/maven/org.codehaus.plexus-plexus-utils-4.3.0\n\nBump org.codehaus.plexus:plexus-utils from 4.2.0 to 4.3.0",
+          "timestamp": "2026-12-30T13:01:30-08:00",
+          "tree_id": "d8dcaa420b24c03b9efc0afe7c0be5ba17b9877f",
+          "url": "https://github.com/markmansour/marks-chess/commit/6f7b34a1e28e55ff7c10b70973bb771024b739db"
+        },
+        "date": 1798664519861,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "perft startpos d5",
+            "value": 9393067,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft kiwipete d4",
+            "value": 10422456,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft epd-suite d4",
+            "value": 22350162,
             "unit": "nodes/sec"
           }
         ]
