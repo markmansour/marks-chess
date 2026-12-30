@@ -1,0 +1,39 @@
+# Static analysis: Checkstyle, PMD and SpotBugs via tools/lint.sh (the "lint" Maven profile).
+# A separate job from "build". It is not a required check unless the repository ruleset lists it.
+# Maven stops at the first analyzer that fails, so later reports may be missing from the upload.
+
+name: Lint
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  lint:
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '27'
+          distribution: 'corretto'
+          cache: maven
+
+      - name: Lint
+        run: tools/lint.sh
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lint-reports
+          path: |
+            target/checkstyle-result.xml
+            target/pmd.xml
+            target/spotbugsXml.xml
+          if-no-files-found: ignore

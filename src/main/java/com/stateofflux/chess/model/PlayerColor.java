@@ -3,6 +3,7 @@ package com.stateofflux.chess.model;
 public enum PlayerColor {
     BLACK, WHITE, NONE;
 
+    @Override
     public String toString() {
         return switch (this) {
             case BLACK -> "b";

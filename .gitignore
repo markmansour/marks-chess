@@ -52,3 +52,8 @@ elodiff
 # and CI tracks perft-bench.json on the gh-pages branch)
 perf-results/history.csv
 perf-results/perft-bench.json
+
+# Eclipse / jdtls project files
+.classpath
+.project
+.settings/

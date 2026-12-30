@@ -6,6 +6,23 @@ import static com.stateofflux.chess.model.player.Evaluator.MATE_VALUE;
 
 public class TranspositionTable {
 
+    private static final int ARRAYS_PER_ENTRY = 3;  // keys, data, movesData
+    private static final int ENTRY_SIZE_IN_BYTES = ARRAYS_PER_ENTRY * Long.BYTES;  // array payload only, excluding object headers
+    public static final int MIN_SIZE_IN_MB = 1;
+    public static final int MAX_SIZE_IN_MB = 4096;   // keeps the entry count (and each array) well inside int range
+    private static final int BYTES_PER_KB = 1024;
+    private static final int KB_PER_MB = 1024;
+    private static final int HASHFULL_MAX = 1000;  // permille
+    // data long layout: score (32 bits) | depth (16 bits) | node type (16 bits)
+    private static final int NODE_TYPE_BITS = 16;
+    private static final int DEPTH_BITS = 16;
+    private static final int SCORE_BITS = 32;
+    private static final int DEPTH_SHIFT = NODE_TYPE_BITS;
+    private static final int SCORE_SHIFT = DEPTH_SHIFT + DEPTH_BITS;
+    private static final long NODE_TYPE_MASK = (1L << NODE_TYPE_BITS) - 1;
+    private static final long DEPTH_MASK = (1L << DEPTH_BITS) - 1;
+    private static final long SCORE_MASK = (1L << SCORE_BITS) - 1;
+
     /*
      * From https://www.chessprogramming.org/Transposition_Table
      *
@@ -51,9 +68,15 @@ public class TranspositionTable {
         this(DEFAULT_HASH_SIZE_IN_MB);
     }
 
+    /**
+     * @param memoryUsageInMB total budget for the table's arrays, in [MIN_SIZE_IN_MB, MAX_SIZE_IN_MB]. The entry count is
+     *                        the largest power of two whose arrays fit in the budget, so the table never exceeds it.
+     */
     public TranspositionTable(int memoryUsageInMB) {
-        int entrySizeInBytes = 8;  // packing all data into a long (64 bits / 8 bytes);
-        maxEntries = (memoryUsageInMB * 1024 * 1024) / entrySizeInBytes;
+        if (memoryUsageInMB < MIN_SIZE_IN_MB || memoryUsageInMB > MAX_SIZE_IN_MB)
+            throw new IllegalArgumentException("hash size must be in [" + MIN_SIZE_IN_MB + ", " + MAX_SIZE_IN_MB + "] MB: " + memoryUsageInMB);
+        long budgetInBytes = (long) memoryUsageInMB * BYTES_PER_KB * KB_PER_MB;
+        maxEntries = Math.toIntExact(Long.highestOneBit(budgetInBytes / ENTRY_SIZE_IN_BYTES));
         activeEntries = 0;
         mask = maxEntries - 1; // m = n & (d - 1) will compute the modulo (base 2) where n -> numerator, d -> denominator, m is modulo.
         data = new long[maxEntries];
@@ -115,13 +138,14 @@ public class TranspositionTable {
 
             long d = buildData(newScore, depth, nodeType);
             int index = Math.toIntExact(key & mask); // key & mask will take the modulo of the key
+            if ((keys[index] | data[index] | movesData[index]) == 0L)
+                activeEntries++;   // first fill of an empty slot; replacing an entry doesn't change occupancy
 
             // key ^ d acts as a checksum.  It is possible to generate the same key twice, so xor it with d.  If
             // reversing the xor is the original key, then it was the value inserted into the array.
             keys[index] = key ^ d;
             data[index] = d;
             movesData[index] = best.toLong();
-            activeEntries++;
 
             return true;
         }
@@ -139,9 +163,9 @@ public class TranspositionTable {
     private long buildData(int score, int depth, NodeType nodeType) {
         // pack score, depth, and node type into a long.  There is quite a lot of spare room in the long to encode
         // other attributes.
-        return (((long) score & 0xFFFFFFFFL) << 32) |  // (1L << 32) - 1 => 0xFFFFFFFFL
-            (((long) depth & 0xFFFFL) << 16) |         // (1L << 16) - 1 => 0xFFFFL
-            ((long) nodeType.ordinal()) & 0xFFFFL;
+        return (((long) score & SCORE_MASK) << SCORE_SHIFT) |
+            (((long) depth & DEPTH_MASK) << DEPTH_SHIFT) |
+            ((long) nodeType.ordinal()) & NODE_TYPE_MASK;
     }
 
 
@@ -162,9 +186,9 @@ public class TranspositionTable {
         }
     */
     private Entry buildEntry(long key, long data, long moveData, int ply){
-        int score = ((int) ((data >> 32) & 0xFFFFFFFFL));
-        int depth = ((int) ((data >> 16) & 0xFFFFL));
-        NodeType nodeType = NodeType.values()[(int) (data & 0xFFFFL)];
+        int score = ((int) ((data >> SCORE_SHIFT) & SCORE_MASK));
+        int depth = ((int) ((data >> DEPTH_SHIFT) & DEPTH_MASK));
+        NodeType nodeType = NodeType.values()[(int) (data & NODE_TYPE_MASK)];
 
         int newScore;
         if(score >= IS_MATE_SCORE)
@@ -187,6 +211,6 @@ public class TranspositionTable {
 
     // 0 is empty, 1000 is full
     public int getHashfull() {
-        return (1000 * activeEntries) / maxEntries;
+        return (int) ((long) HASHFULL_MAX * activeEntries / maxEntries);
     }
 }

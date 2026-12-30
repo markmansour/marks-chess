@@ -8,6 +8,11 @@ package com.stateofflux.chess.model;
  */
 public class XorShiftRandom {
 
+    private static final int FIRST_SHIFT = 12;
+    private static final int SECOND_SHIFT = 25;
+    private static final int THIRD_SHIFT = 27;
+    private static final long MULTIPLIER = 0x2545F4914F6CDD1DL;
+
     private long seed;
 
     /**
@@ -33,9 +38,9 @@ public class XorShiftRandom {
      */
     public long nextLong() {
         /* initial seed must be nonzero, don't use a static variable for the state if multithreaded */
-        seed ^= seed >>> 12;
-        seed ^= seed << 25;
-        seed ^= seed >>> 27;
-        return seed * 0x2545F4914F6CDD1DL;
+        seed ^= seed >>> FIRST_SHIFT;
+        seed ^= seed << SECOND_SHIFT;
+        seed ^= seed >>> THIRD_SHIFT;
+        return seed * MULTIPLIER;
     }
 }

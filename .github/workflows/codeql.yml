@@ -50,10 +50,10 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v7
 
-    # Must match the project's compiler release so the Maven build below succeeds.
+    # Corretto 27, as on the AWS tournament hosts. It compiles the project's --release 25 bytecode.
     - uses: actions/setup-java@v6
       with:
-        java-version: '25'
+        java-version: '27'
         distribution: 'corretto'
         cache: maven
 

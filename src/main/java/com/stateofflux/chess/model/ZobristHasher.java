@@ -130,7 +130,7 @@ public class ZobristHasher {
     public long calculateFullZorbistKey(PlayerColor color, Board board) {
         long hash = getCastleRightsKey(board.getCastlingRights());
 
-        for (int i = 0; i < 64; i++) {
+        for (int i = 0; i < Board.SQUARES; i++) {
             Piece piece = board.get(i);
             if (piece != null && piece != Piece.EMPTY)
                 hash ^= getPieceSquareKey(piece, i);   // Need to know piece's index (ordinal number 0-12) and the square (0-63)
@@ -184,6 +184,6 @@ public class ZobristHasher {
     }
 
     long getPieceSquareKey(Piece piece, int square) {
-        return zorbistRandomKeys[PIECE_SQUARE_OFFSET + 64 * piece.getIndex() + square];
+        return zorbistRandomKeys[PIECE_SQUARE_OFFSET + Board.SQUARES * piece.getIndex() + square];
     }
 }
