@@ -2,10 +2,10 @@ package com.stateofflux.chess.model;
 
 import java.lang.invoke.MethodHandles;
 import java.util.*;
+import java.util.function.Predicate;
 
 import com.stateofflux.chess.model.pieces.*;
 import com.stateofflux.chess.model.player.Player;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,10 +14,33 @@ import org.slf4j.LoggerFactory;
  * validation layer of the Board object.
  */
 public class Game {
+
+    private static final int SQUARE_LENGTH = 2;                       // "e4"
+    private static final int LONG_NOTATION_NO_PROMOTION_LENGTH = 2 * SQUARE_LENGTH;  // "e2e4"
+    private static final int LONG_NOTATION_PROMOTION_LENGTH = LONG_NOTATION_NO_PROMOTION_LENGTH + 1;  // "b7b8Q"
+    private static final int SAN_SQUARE_AND_SUFFIX_LENGTH = SQUARE_LENGTH + 1;  // destination plus one check/mate marker
+    private static final char FIRST_RANK_CHAR = '1';
+    private static final char LAST_RANK_CHAR = '8';
+    private static final char FIRST_FILE_CHAR = 'a';
+    private static final char LAST_FILE_CHAR = 'h';
+    private static final String QUEEN_SIDE_CASTLE_SAN = "O-O-O";
+    private static final String KING_SIDE_CASTLE_SAN = "O-O";
+    private static final int SPINNING_CLOCK_LIMIT = 4000;
     final static Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     private static final int MOVE_LIST_CAPACITY = 220;
+    /** The 50-move rule, in halfmoves: a draw once this many pass without a capture or pawn move. */
+    public static final int FIFTY_MOVE_RULE_HALFMOVES = 100;
+    /** A position can recur no sooner than this many plies later (each side moves out and back). */
+    private static final int MIN_REPETITION_PLIES = 4;
+    /** Positions with the same side to move are this many plies apart. */
+    private static final int PLIES_PER_MOVE = 2;
+    /** Threefold repetition: the current position plus this many earlier occurrences. */
+    private static final int THREEFOLD_EARLIER_OCCURRENCES = 2;
+    private static final int INITIAL_HISTORY_CAPACITY = 64;
+    private static final int TACTICAL_MOVE_LIST_CAPACITY = 32;
+    /** UCI notation for a null move. */
+    private static final String UCI_NULL_MOVE = "0000";
 
-    record History(Move move, long[] boards, int enPassantTarget, boolean check, int castlingRights, Piece[] pieceCache, long hash, int movesWithoutCaptureOrPawnMove, int fullmoveCounter) {}
 
     protected final Board board;
     protected PlayerColor activePlayerColor;
@@ -30,8 +53,24 @@ public class Game {
     private int movesWithoutCaptureOrPawnMove = 0;   // the FEN halfmove clock (for the 50-move rule)
     private int fullmoveCounter = 1;                  // the FEN fullmove counter
 
-    private final List<History> historyOfMoves = new ArrayList<>();
-    private final List<Move> toRemove = new ArrayList<>(64);
+    /*
+     * Move history as parallel arrays, one slot per ply, grown on demand. Each slot holds what undo()
+     * needs: the board's journal mark (square changes are rolled back from the journal) and the
+     * scalar state from before the move.
+     */
+    private int historySize = 0;
+    private Move[] historyMove = new Move[INITIAL_HISTORY_CAPACITY];
+    private int[] historyJournalMark = new int[INITIAL_HISTORY_CAPACITY];
+    private int[] historyEnPassant = new int[INITIAL_HISTORY_CAPACITY];
+    private int[] historyCastling = new int[INITIAL_HISTORY_CAPACITY];
+    private int[] historyHalfmove = new int[INITIAL_HISTORY_CAPACITY];
+    private int[] historyFullmove = new int[INITIAL_HISTORY_CAPACITY];
+    private long[] historyHash = new long[INITIAL_HISTORY_CAPACITY];
+    private boolean[] historyCheck = new boolean[INITIAL_HISTORY_CAPACITY];
+    private int[] historyRepetitionFloor = new int[INITIAL_HISTORY_CAPACITY];
+    // Repetition scans stop at this history index: a null move (a pass) is not a legal move, so
+    // positions before it must not count as repeats of positions after it.
+    private int repetitionFloor = 0;
 
     // --------------------------- Constructors ---------------------------
 
@@ -151,24 +190,21 @@ public class Game {
         Piece enPassantPiece = getBoard().get(location);
         Move enPassantMove = new Move(enPassantPiece, location, move.getEnPassantTarget(), true);
 
-        // simplified move/undo.
-        long[] boardsBackup = getBoard().copyOfBoards();
-        Piece[] piecesBackup = getBoard().copyOfPieceCache();
-        int backupEnPassant = getBoard().getEnPassantTarget();
+        // Probe the en passant capture and roll it back. The probe is not in the move history, so
+        // en passant and the Zobrist key are saved and restored here.
+        int mark = board.mark();
+        int backupEnPassant = board.getEnPassantTarget();
         long hash = getZobristKey();
 
-        this.getBoard().update(enPassantMove);
+        board.update(enPassantMove);
         board.setEnPassantTarget(move.getEnPassantTarget());
 
         if(isPlayerInCheck(getActivePlayerColor().otherColor())) {
             exposesCheck = true;
         }
 
-        this.getBoard().setBoards(boardsBackup);
-        this.getBoard().setPieceCache(piecesBackup);
-        getBoard().setEnPassantTarget(backupEnPassant);
-
-        board.calculateAllCacheBoards();  // this could also be backed up and restored rather than recalculated.
+        board.rollback(mark);
+        board.restoreEnPassantTarget(backupEnPassant);
         board.forceZobristKey(hash);
 
         return exposesCheck;
@@ -251,9 +287,74 @@ public class Game {
         if (depth > 0)
             return playerMoves;
 
-        cleanUpMoves(playerMoves);
+        cleanUpMoves(playerMoves, playerColor);
 
         return playerMoves;
+    }
+
+    /**
+     * Legal captures, en passant captures and promotions for the side to move: what quiescence searches
+     * when not in check. Equal, element for element, to generateMoves() filtered to those moves.
+     */
+    public MoveList<Move> generateTacticalMoves() {
+        PlayerColor us = getActivePlayerColor();
+        MoveList<Move> playerMoves = new MoveList<>(new ArrayList<>(TACTICAL_MOVE_LIST_CAPACITY));
+        board.tacticalMoves(playerMoves, us);
+        cleanUpMoves(playerMoves, us);
+        return playerMoves;
+    }
+
+    /**
+     * Whether the side to move has any legal move. Cheap in the common case, checked in this order:
+     * a king step to a square that isn't attacked (never a castle or en passant capture), then, when
+     * not in check, any move by a piece that isn't pinned (such moves can't expose the king). Falls
+     * back to full generation only when neither finds one.
+     */
+    public boolean hasLegalMove() {
+        PlayerColor us = getActivePlayerColor();
+        PlayerColor them = us.otherColor();
+        long kings = board.getKings(us);
+        if (Long.bitCount(kings) != 1)
+            return !generateMoves().isEmpty();
+
+        int king = Long.numberOfTrailingZeros(kings);
+        long own = us.isWhite() ? board.getWhite() : board.getBlack();
+        long occupied = board.getOccupied();
+        long targets = KingMoves.KING_MOVES[king] & ~own;
+        while (targets != 0) {
+            if (board.attackersTo(Long.numberOfTrailingZeros(targets), them, occupied ^ kings) == 0)
+                return true;
+            targets &= targets - 1;
+        }
+
+        if (!isChecked()) {
+            long unpinned = ~pinnedPieces(king, us, them, occupied);
+            long opponent = us.isWhite() ? board.getBlack() : board.getWhite();
+
+            long pieces = board.getKnights(us) & unpinned;
+            while (pieces != 0) {
+                if ((KnightMoves.KNIGHT_MOVES[Long.numberOfTrailingZeros(pieces)] & ~own) != 0) return true;
+                pieces &= pieces - 1;
+            }
+            long queens = board.getQueens(us);
+            pieces = (board.getRooks(us) | queens) & unpinned;
+            while (pieces != 0) {
+                if ((StraightLineMoves.getRookAttacks(Long.numberOfTrailingZeros(pieces), occupied) & ~own) != 0) return true;
+                pieces &= pieces - 1;
+            }
+            pieces = (board.getBishops(us) | queens) & unpinned;
+            while (pieces != 0) {
+                if ((StraightLineMoves.getBishopAttacks(Long.numberOfTrailingZeros(pieces), occupied) & ~own) != 0) return true;
+                pieces &= pieces - 1;
+            }
+            long pawns = board.getPawns(us) & unpinned;
+            long pawnMoves = us.isWhite()
+                ? ((pawns << Board.RANK_STEP) & ~occupied) | ((pawns << Board.ANTI_DIAGONAL_STEP) & ~Board.FILE_H & opponent) | ((pawns << Board.DIAGONAL_STEP) & ~Board.FILE_A & opponent)
+                : ((pawns >>> Board.RANK_STEP) & ~occupied) | ((pawns >>> Board.DIAGONAL_STEP) & ~Board.FILE_H & opponent) | ((pawns >>> Board.ANTI_DIAGONAL_STEP) & ~Board.FILE_A & opponent);
+            if (pawnMoves != 0)
+                return true;
+        }
+        return !generateMoves().isEmpty();
     }
 
     public MoveList<Move> pseudoLegalMoves() {
@@ -273,27 +374,98 @@ public class Game {
         return playerMoves;
     }
 
-    private void cleanUpMoves(MoveList<Move> playerMoves) {
-        // if in check, make sure any move takes the player out of check.
-        toRemove.clear();
+    /*
+     * Removes pseudo-legal moves that leave the mover's king attacked, keeping the list order.
+     *
+     * Most moves are decided from check and pin masks without touching the board. Castling, en passant
+     * captures and double pushes that set an en passant target are still made and undone: they are rare,
+     * and making them writes back into the Move (en passant target), which callers rely on. Fast-path
+     * captures get the capture piece that making the move would have recorded, because move ordering and
+     * the transposition table read it before the move is played.
+     */
+    private void cleanUpMoves(MoveList<Move> playerMoves, PlayerColor us) {
+        List<Move> moves = playerMoves.delegate;
+        PlayerColor them = us.otherColor();
+        long kings = board.getKings(us);
 
-        for (var move : playerMoves) {
-            // can't use castling to get out of check
-            if(isChecked() && move.isCastling()) {
-                toRemove.add(move);
-                continue;
-            }
-
-            move(move);
-
-            // is the other play in check?
-            if(isPlayerInCheck(getActivePlayerColor().otherColor()))  // move() changes the color of the player, so check to see if the previous move was valid
-                toRemove.add(move);
-
-            undo();
+        if (Long.bitCount(kings) != 1) {  // test positions only; keep the exhaustive check
+            retainIf(moves, this::isLegalByMakeUnmake);
+            return;
         }
 
-        playerMoves.removeAll(toRemove);
+        int king = Long.numberOfTrailingZeros(kings);
+        long occupied = board.getOccupied();
+        long checkers = board.attackersTo(king, them, occupied);
+        long checkMask = checkers == 0 ? ~0L
+            : Long.bitCount(checkers) > 1 ? 0L
+            : checkers | Lines.BETWEEN[king][Long.numberOfTrailingZeros(checkers)];
+        long pinned = pinnedPieces(king, us, them, occupied);
+
+        retainIf(moves, move -> isLegal(move, king, checkMask, pinned, occupied, them));
+    }
+
+    private boolean isLegal(Move move, int king, long checkMask, long pinned, long occupied, PlayerColor them) {
+        if (move.isCastling() || move.isEnPassant() || move.isEnPassantCapture(board.getEnPassantTarget()))
+            return isLegalByMakeUnmake(move);
+
+        int from = move.getFrom();
+        int to = move.getTo();
+        long toBit = 1L << to;
+
+        if (move.isCapture()) {
+            Piece captured = board.get(to);
+            if (captured != Piece.EMPTY) move.setCapturePiece(captured);
+        }
+
+        if (from == king)
+            return board.attackersTo(to, them, occupied ^ (1L << king)) == 0;
+
+        if ((toBit & checkMask) == 0)
+            return false;
+
+        return (pinned & (1L << from)) == 0 || (Lines.LINE[king][from] & toBit) != 0;
+    }
+
+    // Own pieces that are the only piece between the king and an enemy slider on its line.
+    private long pinnedPieces(int king, PlayerColor us, PlayerColor them, long occupied) {
+        long queens = board.getQueens(them);
+        long snipers = (StraightLineMoves.getRookAttacks(king, 0L) & (board.getRooks(them) | queens))
+            | (StraightLineMoves.getBishopAttacks(king, 0L) & (board.getBishops(them) | queens));
+        long ours = us.isWhite() ? board.getWhite() : board.getBlack();
+        long pinned = 0L;
+
+        while (snipers != 0) {
+            int sniper = Long.numberOfTrailingZeros(snipers);
+            snipers &= snipers - 1;
+            long between = Lines.BETWEEN[king][sniper] & occupied;
+            if (between != 0 && (between & (between - 1)) == 0 && (between & ours) != 0)
+                pinned |= between;
+        }
+
+        return pinned;
+    }
+
+    // The pre-T3 rule: castling never escapes check; otherwise make the move and test the mover's king.
+    // Like the pre-T3 filter, it assumes the moves belong to the active player (isChecked() and move()
+    // read the active colour); generateMoves() is the only caller of generateMovesFor().
+    private boolean isLegalByMakeUnmake(Move move) {
+        if (isChecked() && move.isCastling())
+            return false;
+
+        move(move);
+        boolean legal = !isPlayerInCheck(getActivePlayerColor().otherColor());
+        undo();
+
+        return legal;
+    }
+
+    private static void retainIf(List<Move> moves, Predicate<Move> keep) {
+        int kept = 0;
+        for (int i = 0, n = moves.size(); i < n; i++) {
+            Move move = moves.get(i);
+            if (keep.test(move)) moves.set(kept++, move);
+        }
+        moves.subList(kept, moves.size()).clear();
     }
 
     /*
@@ -306,8 +478,8 @@ public class Game {
     public void moveLongNotation(String action) {
         String from, to;
         from = action.substring(0,2);
-        to = action.substring(2, 4);
-        Piece promotion = (action.length() == 5) ? Piece.getPieceByPieceChar(action.substring(4,5)) : null;
+        to = action.substring(SQUARE_LENGTH, LONG_NOTATION_NO_PROMOTION_LENGTH);
+        Piece promotion = (action.length() == LONG_NOTATION_PROMOTION_LENGTH) ? Piece.getPieceByPieceChar(action.substring(LONG_NOTATION_NO_PROMOTION_LENGTH, LONG_NOTATION_PROMOTION_LENGTH)) : null;
 
         int fromSquare = FenString.squareToLocation(from);
         int toSquare = FenString.squareToLocation(to);
@@ -315,7 +487,7 @@ public class Game {
 
         Move m = new Move(piece, fromSquare, toSquare, board.get(toSquare) != Piece.EMPTY);
 
-        if((piece == Piece.WHITE_PAWN && toSquare >= 56) || (piece == Piece.BLACK_PAWN && toSquare <= 7))
+        if((piece == Piece.WHITE_PAWN && toSquare >= Square.A8) || (piece == Piece.BLACK_PAWN && toSquare <= Square.H1))
             m.setPromotion(promotion);
         else {
             updateMoveForCastling(m);
@@ -389,22 +561,17 @@ public class Game {
     }
 
     public void move(Move move) {
-        long[] boardsBeforeUpdate = getBoard().copyOfBoards();
-        Piece[] copyOfPieceCache = Arrays.copyOf(getBoard().getPieceCache(), getBoard().getPieceCache().length);
+        if (historySize == historyMove.length) growHistory();
 
-        // TODO: the depth of historyOfMoves is only as deep as the depth traversal (so no very large - currently depth 6 max)
-        //       Therefore convert this to a fixed size array (and reuse the arrays instead of reallocated them).
-        historyOfMoves.add(new History(
-            move,
-            boardsBeforeUpdate,
-            board.getEnPassantTarget(),
-            check,
-            board.getCastlingRights(),
-            copyOfPieceCache,
-            board.getZobristKey(),
-            movesWithoutCaptureOrPawnMove,
-            fullmoveCounter
-        ));
+        int slot = historySize++;
+        historyMove[slot] = move;
+        historyJournalMark[slot] = board.mark();
+        historyEnPassant[slot] = board.getEnPassantTarget();
+        historyCastling[slot] = board.getCastlingRights();
+        historyHalfmove[slot] = movesWithoutCaptureOrPawnMove;
+        historyFullmove[slot] = fullmoveCounter;
+        historyHash[slot] = board.getZobristKey();
+        historyCheck[slot] = check;
 
         updateBoard(move);
         switchActivePlayer();
@@ -417,31 +584,94 @@ public class Game {
     }
 
     public Move undo() {
-        int size = historyOfMoves.size();
-        History h = historyOfMoves.remove(size - 1);
+        if (historySize > 0 && historyMove[historySize - 1] == null) {   // a null move: undo it properly
+            undoNullMove();
+            return null;
+        }
+        int slot = --historySize;
+        Move move = historyMove[slot];
+        historyMove[slot] = null;  // don't retain the Move
 
-        // restore the board
-        getBoard().setBoards(h.boards);          // updates the piece oriented views
-        getBoard().setPieceCache(h.pieceCache);  // updates the board oriented views
-        board.setEnPassantTarget(h.enPassantTarget());
-
-        check = h.check();
-
-        board.setCastlingRights(h.castlingRights());
-
-        switchActivePlayer();
-
-        board.forceZobristKey(h.hash);
+        // Square changes come back from the board's journal; scalars are restored directly and the
+        // Zobrist key is restored wholesale, so none of these steps does incremental Zobrist work.
+        board.rollback(historyJournalMark[slot]);
+        board.restoreEnPassantTarget(historyEnPassant[slot]);
+        board.restoreCastlingRights(historyCastling[slot]);
+        check = historyCheck[slot];
+        activePlayerColor = activePlayerColor.otherColor();
+        board.forceZobristKey(historyHash[slot]);
 
         decrementClock();
-        movesWithoutCaptureOrPawnMove = h.movesWithoutCaptureOrPawnMove();
-        fullmoveCounter = h.fullmoveCounter();
+        movesWithoutCaptureOrPawnMove = historyHalfmove[slot];
+        fullmoveCounter = historyFullmove[slot];
 
-        return h.move;
+        return move;
+    }
+
+    /**
+     * Null move for search: the side to move passes. Clears the en passant square and flips the side
+     * (both updating the Zobrist key), and sets a repetition floor so positions before the pass are
+     * never matched as repeats. The halfmove clock is unchanged. Must not be called in check; undo
+     * with {@link #undoNullMove()}.
+     */
+    public void makeNullMove() {
+        if (historySize == historyMove.length) growHistory();
+
+        int slot = historySize++;
+        historyMove[slot] = null;
+        historyJournalMark[slot] = board.mark();
+        historyEnPassant[slot] = board.getEnPassantTarget();
+        historyCastling[slot] = board.getCastlingRights();
+        historyHalfmove[slot] = movesWithoutCaptureOrPawnMove;
+        historyFullmove[slot] = fullmoveCounter;
+        historyHash[slot] = board.getZobristKey();
+        historyCheck[slot] = check;
+        historyRepetitionFloor[slot] = repetitionFloor;
+
+        board.clearEnPassantTarget();
+        switchActivePlayer();
+        setActivePlayerIsInCheck();
+        incrementClock();
+        if (getActivePlayerColor().isWhite())
+            fullmoveCounter++;
+        repetitionFloor = historySize;
+    }
+
+    public void undoNullMove() {
+        int slot = --historySize;
+        board.rollback(historyJournalMark[slot]);
+        board.restoreEnPassantTarget(historyEnPassant[slot]);
+        board.restoreCastlingRights(historyCastling[slot]);
+        check = historyCheck[slot];
+        activePlayerColor = activePlayerColor.otherColor();
+        board.forceZobristKey(historyHash[slot]);
+        decrementClock();
+        movesWithoutCaptureOrPawnMove = historyHalfmove[slot];
+        fullmoveCounter = historyFullmove[slot];
+        repetitionFloor = historyRepetitionFloor[slot];
+    }
+
+    /** Whether the side to move has a knight, bishop, rook or queen (null-move zugzwang guard). */
+    public boolean hasNonPawnMaterial() {
+        PlayerColor us = getActivePlayerColor();
+        return (board.getKnights(us) | board.getBishops(us) | board.getRooks(us) | board.getQueens(us)) != 0;
+    }
+
+    private void growHistory() {
+        int capacity = historyMove.length * 2;
+        historyMove = Arrays.copyOf(historyMove, capacity);
+        historyJournalMark = Arrays.copyOf(historyJournalMark, capacity);
+        historyEnPassant = Arrays.copyOf(historyEnPassant, capacity);
+        historyCastling = Arrays.copyOf(historyCastling, capacity);
+        historyHalfmove = Arrays.copyOf(historyHalfmove, capacity);
+        historyFullmove = Arrays.copyOf(historyFullmove, capacity);
+        historyHash = Arrays.copyOf(historyHash, capacity);
+        historyCheck = Arrays.copyOf(historyCheck, capacity);
+        historyRepetitionFloor = Arrays.copyOf(historyRepetitionFloor, capacity);
     }
 
     private void update50MoveRule(Move move) {
-        if(move.isCapture() || move.getPiece().equals(Piece.WHITE_PAWN) || move.getPiece().equals(Piece.BLACK_PAWN))
+        if(move.isCapture() || move.getPiece() == Piece.WHITE_PAWN || move.getPiece() == Piece.BLACK_PAWN)
             movesWithoutCaptureOrPawnMove = 0;
         else
             movesWithoutCaptureOrPawnMove++;
@@ -452,17 +682,17 @@ public class Game {
         int to = m.getTo();
 
         // if it is a castling
-        if (from == 4) { // e1 -> 4
-            if (to == 6 && board.canCastlingWhiteKingSide()) { // g1
-                m.setCastling(7, 5);
-            } else if (to == 2 && board.canCastlingWhiteQueenSide()) { // b1
-                m.setCastling(0, 3);
+        if (from == CastlingHelper.WHITE_INITIAL_KING_LOCATION) { // e1
+            if (to == CastlingHelper.WHITE_KING_SIDE_CASTLING_KING_LOCATION && board.canCastlingWhiteKingSide()) { // g1
+                m.setCastling(CastlingHelper.WHITE_KING_SIDE_INITIAL_ROOK_LOCATION, CastlingHelper.WHITE_KING_SIDE_CASTLING_ROOK_LOCATION);
+            } else if (to == CastlingHelper.WHITE_QUEEN_SIDE_CASTLING_KING_LOCATION && board.canCastlingWhiteQueenSide()) { // b1
+                m.setCastling(CastlingHelper.WHITE_QUEEN_SIDE_INITIAL_ROOK_LOCATION, CastlingHelper.WHITE_QUEEN_SIDE_CASTLING_ROOK_LOCATION);
             }
-        } else if (from == 60) { // g8 || b8
-            if (to == 62 && board.canCastlingBlackKingSide()) {
-                m.setCastling(63, 61);
-            } else if (to == 58 && board.canCastlingBlackQueenSide()) {
-                m.setCastling(56, 59);
+        } else if (from == CastlingHelper.BLACK_INITIAL_KING_LOCATION) { // g8 || b8
+            if (to == CastlingHelper.BLACK_KING_SIDE_CASTLING_KING_LOCATION && board.canCastlingBlackKingSide()) {
+                m.setCastling(CastlingHelper.BLACK_KING_SIDE_INITIAL_ROOK_LOCATION, CastlingHelper.BLACK_KING_SIDE_CASTLING_ROOK_LOCATION);
+            } else if (to == CastlingHelper.BLACK_QUEEN_SIDE_CASTLING_KING_LOCATION && board.canCastlingBlackQueenSide()) {
+                m.setCastling(CastlingHelper.BLACK_QUEEN_SIDE_INITIAL_ROOK_LOCATION, CastlingHelper.BLACK_QUEEN_SIDE_CASTLING_ROOK_LOCATION);
             }
         }
     }
@@ -478,15 +708,14 @@ public class Game {
     public String getMoveHistory() {
         StringBuilder sb = new StringBuilder();
 
-        for(int i = 0; i < historyOfMoves.size(); i++) {
+        for(int i = 0; i < historySize; i++) {
             if(i % 2 == 0) sb.append((i / 2) + 1).append(". ");
-            sb.append(historyOfMoves.get(i).move.toLongSan()).append(" ");
+            sb.append(historyMove[i] == null ? UCI_NULL_MOVE : historyMove[i].toLongSan()).append(" ");
         }
 
         return sb.toString();
     }
 
-    @SuppressFBWarnings(value = "SF_SWITCH_NO_DEFAULT", justification = "sourceHintWithoutPiece may not be present")
     private Move extractMoveFromAlgebraicNotation(String action) {
         int destination = FenString.squareToLocation(action);
         int source = -1;
@@ -494,7 +723,7 @@ public class Game {
 
         int takeMarker = action.contains("x") ? 1 : 0;
         String sourceHint = switch (action.charAt(action.length() - 1)) {
-            case '+', '*', '#' -> action.substring(0, action.length() - 3 - takeMarker);
+            case '+', '*', '#' -> action.substring(0, action.length() - SAN_SQUARE_AND_SUFFIX_LENGTH - takeMarker);
             default -> action.substring(0, action.length() - 2 - takeMarker);
         };
 
@@ -518,9 +747,9 @@ public class Game {
         switch(sourceHintWithoutPiece.length()) {
             case 1:
                 firstChar = sourceHintWithoutPiece.charAt(0);
-                if(firstChar >= '1' && firstChar <= '8')
+                if(firstChar >= FIRST_RANK_CHAR && firstChar <= LAST_RANK_CHAR)
                     rankSpecified = firstChar;
-                else if (firstChar >= 'a' && firstChar <= 'h') {
+                else if (firstChar >= FIRST_FILE_CHAR && firstChar <= LAST_FILE_CHAR) {
                     fileSpecified = firstChar;
                 }
                 break;
@@ -528,6 +757,8 @@ public class Game {
                 rankSpecified = sourceHintWithoutPiece.charAt(0);
                 fileSpecified = sourceHintWithoutPiece.charAt(1);
                 break;
+            default:
+                break;  // no source hint
         }
 
         int tempLocation;
@@ -551,12 +782,12 @@ public class Game {
             PieceMovesInterface pm = piece.generateMoves(this.board, tempLocation, board.getCastlingRights(), board.getEnPassantTarget());
 
             // if the piece being reviewed isn't in the rank specified then skip over it
-            if (rankSpecified != 0 && (('1' + (Board.rank(tempLocation))) != rankSpecified)) {
+            if (rankSpecified != 0 && ((FIRST_RANK_CHAR + (Board.rank(tempLocation))) != rankSpecified)) {
                 continue;
             }
 
             // if the piece being reviewed isn't in the file specified then skip over it
-            if (fileSpecified != 0 && (('a' + Board.file(tempLocation)) != fileSpecified)) {
+            if (fileSpecified != 0 && ((FIRST_FILE_CHAR + Board.file(tempLocation)) != fileSpecified)) {
                 continue;
             }
 
@@ -588,7 +819,7 @@ public class Game {
         int secondaryDestinationLocation = -1;
         Move move;
 
-        if (action.equals("O-O-O")) {  // queen side castling
+        if (QUEEN_SIDE_CASTLE_SAN.equals(action)) {  // queen side castling
             if (this.getActivePlayerColor() == PlayerColor.BLACK) {
                 castlingPiece = Piece.BLACK_KING;
                 sourceLocation = CastlingHelper.BLACK_INITIAL_KING_LOCATION;
@@ -602,7 +833,7 @@ public class Game {
                 secondarySourceLocation = CastlingHelper.WHITE_QUEEN_SIDE_INITIAL_ROOK_LOCATION;
                 secondaryDestinationLocation = CastlingHelper.WHITE_QUEEN_SIDE_CASTLING_ROOK_LOCATION;
             }
-        } else if (action.equals("O-O")) { // king side castle
+        } else if (KING_SIDE_CASTLE_SAN.equals(action)) { // king side castle
             if (this.getActivePlayerColor() == PlayerColor.BLACK) {
                 castlingPiece = Piece.BLACK_KING;
                 sourceLocation = CastlingHelper.BLACK_INITIAL_KING_LOCATION;
@@ -628,7 +859,6 @@ public class Game {
         return null;
     }
 
-    @SuppressFBWarnings(value = "SF_SWITCH_NO_DEFAULT", justification = "the default case is a no-op")
     private void removeCastlingRightsFor(Move m, int removedLocation) {
         if(m.isCapture()) {
             switch(removedLocation) {
@@ -636,6 +866,7 @@ public class Game {
                 case CastlingHelper.WHITE_KING_SIDE_INITIAL_ROOK_LOCATION:  board.clearCastlingWhiteKingSide(); break;
                 case CastlingHelper.BLACK_QUEEN_SIDE_INITIAL_ROOK_LOCATION: board.clearCastlingBlackQueenSide(); break;
                 case CastlingHelper.BLACK_KING_SIDE_INITIAL_ROOK_LOCATION:  board.clearCastlingBlackKingSide(); break;
+                default: break;  // the captured piece wasn't on a rook's starting square
             }
         }
 
@@ -646,6 +877,7 @@ public class Game {
             case CastlingHelper.WHITE_KING_SIDE_INITIAL_ROOK_LOCATION: board.clearCastlingWhiteKingSide(); break;
             case CastlingHelper.BLACK_QUEEN_SIDE_INITIAL_ROOK_LOCATION: board.clearCastlingBlackQueenSide(); break;
             case CastlingHelper.BLACK_KING_SIDE_INITIAL_ROOK_LOCATION: board.clearCastlingBlackKingSide(); break;
+            default: break;  // the moving piece didn't start on a king or rook square
         }
     }
 
@@ -682,10 +914,10 @@ public class Game {
     }
 
     public Move getLastMove() {
-        if(historyOfMoves.isEmpty())
+        if(historySize == 0)
             return null;
 
-        return historyOfMoves.get(historyOfMoves.size() - 1).move();
+        return historyMove[historySize - 1];
     }
 
     // --------------------------- check game state ---------------------------
@@ -708,20 +940,37 @@ public class Game {
     // 3-fold repetition
     // https://en.wikipedia.org/wiki/Threefold_repetition
     public boolean isRepetition() {
-        int n = 2;
-        long[] temp = historyOfMoves.stream().mapToLong(x -> x.hash).toArray();
-
-        int length = temp.length;
-        if (length > 3) {
+        int n = THREEFOLD_EARLIER_OCCURRENCES;
+        long[] temp = historyHash;  // only the first historySize slots are live
+        int length = historySize;
+        if (length >= MIN_REPETITION_PLIES) {
             long lastKey = getZobristKey();
             int rep = 0;
 
             // looking for two other matches in the history, moving in reverse order, and only looking at moves for the same color (-2).
-            for(int x = length - 4; x >= 0; x -= 2) {
+            for(int x = length - MIN_REPETITION_PLIES; x >= repetitionFloor; x -= PLIES_PER_MOVE) {   // not past a null move
                 if(temp[x] == lastKey && ++rep >= n)
                     return true;
             }
         }
+        return false;
+    }
+
+    /**
+     * Draw test for the search: the 50-move rule, or the current position already occurred (with the
+     * same side to move) since the last capture or pawn move. One earlier occurrence is enough inside
+     * a search: if a position can repeat once, either side can repeat it again.
+     */
+    public boolean isDrawForSearch() {
+        if (movesWithoutCaptureOrPawnMove >= FIFTY_MOVE_RULE_HALFMOVES)
+            return true;
+        long key = getZobristKey();
+        // historyHash[x] is the position before move x, i.e. (historySize - x) plies ago. Positions older
+        // than the halfmove clock are separated from this one by an irreversible move.
+        int oldest = Math.max(repetitionFloor, historySize - movesWithoutCaptureOrPawnMove);
+        for (int x = historySize - MIN_REPETITION_PLIES; x >= oldest; x -= PLIES_PER_MOVE)
+            if (historyHash[x] == key)
+                return true;
         return false;
     }
 
@@ -730,7 +979,7 @@ public class Game {
     }
 
     private boolean isSpinning() {
-        return this.clock > 4000;
+        return this.clock > SPINNING_CLOCK_LIMIT;
     }
 
     public boolean exceededMoves() {
@@ -738,7 +987,7 @@ public class Game {
     }
 
     public boolean past50moves() {
-        return movesWithoutCaptureOrPawnMove >= 100;
+        return movesWithoutCaptureOrPawnMove >= FIFTY_MOVE_RULE_HALFMOVES;
     }
 
     public boolean hasInsufficientMaterials() {
@@ -847,7 +1096,7 @@ public class Game {
         logger.atDebug().log("FEN:           {}", asFen());
         logger.atDebug().log("isOver:        {}", isOver());
         logger.atDebug().log("Winner is:     {}", getWinner());
-        logger.atDebug().log("move count:    {}", historyOfMoves.size());
+        logger.atDebug().log("move count:    {}", historySize);
         logger.atDebug().log("moves:         {}", getMoveHistory());
         logger.atDebug().log("");
         logger.atDebug().log("isCheckmated:  {}", isCheckmated());

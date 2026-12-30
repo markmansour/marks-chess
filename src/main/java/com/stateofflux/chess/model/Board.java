@@ -19,6 +19,28 @@ public class Board {
     public static final long RANK_7 = 0xff000000000000L;
     public static final long RANK_8 = 0xff00000000000000L;
 
+    // Bitboard shift amounts. Square index = rank * 8 + file (a1 = 0, h8 = 63), so shifting left moves
+    // towards rank 8 and shifting right towards rank 1. Mask the wrapped file after a sideways step.
+    public static final int RANK_STEP = 8;            // one rank
+    public static final int FILE_STEP = 1;            // one file
+    public static final int DIAGONAL_STEP = 9;        // a1-h8 direction: << is up-right, >>> is down-left
+    public static final int ANTI_DIAGONAL_STEP = 7;   // h1-a8 direction: << is up-left, >>> is down-right
+
+    public static final int SQUARES = 64;
+    public static final int FILES = 8;
+    public static final int RANKS = 8;
+    public static final int LAST_FILE = FILES - 1;
+    public static final int LAST_RANK = RANKS - 1;
+    public static final int LAST_SQUARE = SQUARES - 1;
+    public static final int RANK_SHIFT = 3;                 // location >> RANK_SHIFT = rank (div FILES)
+    public static final int FILE_MASK = FILES - 1;          // location & FILE_MASK = file (modulo FILES)
+    public static final int DOUBLE_RANK_STEP = 2 * RANK_STEP;  // a pawn's initial two-square push
+    public static final int DECIMAL_RADIX = 10;
+    public static final char RANK_SEPARATOR = '/';          // FEN rank separator
+    private static final int INITIAL_PAWN_COUNT = FILES;
+    private static final int TOFEN_CAPACITY = 100;   // initial StringBuilder size for toFen()
+    private static final int LAST_RANK_START = LAST_RANK * FILES;  // a8: first square of the top rank
+
     public static final long FILE_H = 0x8080808080808080L;
     public static final long FILE_G = 0x4040404040404040L;
     public static final long FILE_F = 0x2020202020202020L;
@@ -43,6 +65,29 @@ public class Board {
     protected int castlingRights;
     private int enPassantTarget;
 
+    /*
+     * Change journal for make/unmake. Every square change made through setByBoard, clearByBoard or
+     * clearLocation appends one packed entry; rollback(mark) reverses entries back to a mark.
+     * Entry layout: bit 15 = op (1 = set, 0 = clear), bits 11-14 = board index,
+     * bits 6-10 = piece-cache index at that square before the change, bits 0-5 = location.
+     */
+    private static final int JOURNAL_SET = 1 << 15;
+    private static final Piece[] PIECE_BY_INDEX = new Piece[Piece.SIZE];
+    static {
+        for (Piece p : Piece.values()) PIECE_BY_INDEX[p.getIndex()] = p;
+    }
+    private static final int JOURNAL_CAPACITY = 256;
+    private static final int LOCATION_BITS = 6;
+    private static final int PIECE_INDEX_SHIFT = LOCATION_BITS;
+    private static final int PIECE_INDEX_BITS = 5;
+    private static final int BOARD_INDEX_SHIFT = PIECE_INDEX_SHIFT + PIECE_INDEX_BITS;
+    private static final int BOARD_INDEX_BITS = 4;
+    private static final int LOCATION_MASK = (1 << LOCATION_BITS) - 1;
+    private static final int PIECE_INDEX_MASK = (1 << PIECE_INDEX_BITS) - 1;
+    private static final int BOARD_INDEX_MASK = (1 << BOARD_INDEX_BITS) - 1;
+    private int[] journal = new int[JOURNAL_CAPACITY];
+    private int journalSize = 0;
+
     // --------------------------- Constructors ---------------------------
     /*
      * RANKS:
@@ -59,47 +104,48 @@ public class Board {
      */
     public Board() {
         boards = new long[Piece.SIZE];
-        pieceCache = new Piece[64];
+        pieceCache = new Piece[SQUARES];
         zobristHasher = new ZobristHasher();
 
         setDefaultCastlingRights();
         clearPieceCache();  // initialize all space to Piece.EMPTY
 
-        setByBoard(Piece.WHITE_KING,   4);
-        setByBoard(Piece.WHITE_QUEEN,  3);
-        setByBoard(Piece.WHITE_ROOK,   0);
-        setByBoard(Piece.WHITE_ROOK,   7);
-        setByBoard(Piece.WHITE_KNIGHT, 1);
-        setByBoard(Piece.WHITE_KNIGHT, 6);
-        setByBoard(Piece.WHITE_BISHOP, 2);
-        setByBoard(Piece.WHITE_BISHOP, 5);
-        setByBoard(Piece.WHITE_PAWN,   8);
-        setByBoard(Piece.WHITE_PAWN,   9);
-        setByBoard(Piece.WHITE_PAWN,   10);
-        setByBoard(Piece.WHITE_PAWN,   11);
-        setByBoard(Piece.WHITE_PAWN,   12);
-        setByBoard(Piece.WHITE_PAWN,   13);
-        setByBoard(Piece.WHITE_PAWN,   14);
-        setByBoard(Piece.WHITE_PAWN,   15);
+        setByBoard(Piece.WHITE_KING,   Square.E1);
+        setByBoard(Piece.WHITE_QUEEN,  Square.D1);
+        setByBoard(Piece.WHITE_ROOK,   Square.A1);
+        setByBoard(Piece.WHITE_ROOK,   Square.H1);
+        setByBoard(Piece.WHITE_KNIGHT, Square.B1);
+        setByBoard(Piece.WHITE_KNIGHT, Square.G1);
+        setByBoard(Piece.WHITE_BISHOP, Square.C1);
+        setByBoard(Piece.WHITE_BISHOP, Square.F1);
+        setByBoard(Piece.WHITE_PAWN,   Square.A2);
+        setByBoard(Piece.WHITE_PAWN,   Square.B2);
+        setByBoard(Piece.WHITE_PAWN,   Square.C2);
+        setByBoard(Piece.WHITE_PAWN,   Square.D2);
+        setByBoard(Piece.WHITE_PAWN,   Square.E2);
+        setByBoard(Piece.WHITE_PAWN,   Square.F2);
+        setByBoard(Piece.WHITE_PAWN,   Square.G2);
+        setByBoard(Piece.WHITE_PAWN,   Square.H2);
 
-        setByBoard(Piece.BLACK_KING,   60);
-        setByBoard(Piece.BLACK_QUEEN,  59);
-        setByBoard(Piece.BLACK_ROOK,   63);
-        setByBoard(Piece.BLACK_ROOK,   56);
-        setByBoard(Piece.BLACK_KNIGHT, 57);
-        setByBoard(Piece.BLACK_KNIGHT, 62);
-        setByBoard(Piece.BLACK_BISHOP, 58);
-        setByBoard(Piece.BLACK_BISHOP, 61);
-        setByBoard(Piece.BLACK_PAWN,   48);
-        setByBoard(Piece.BLACK_PAWN,   49);
-        setByBoard(Piece.BLACK_PAWN,   50);
-        setByBoard(Piece.BLACK_PAWN,   51);
-        setByBoard(Piece.BLACK_PAWN,   52);
-        setByBoard(Piece.BLACK_PAWN,   53);
-        setByBoard(Piece.BLACK_PAWN,   54);
-        setByBoard(Piece.BLACK_PAWN,   55);
+        setByBoard(Piece.BLACK_KING,   Square.E8);
+        setByBoard(Piece.BLACK_QUEEN,  Square.D8);
+        setByBoard(Piece.BLACK_ROOK,   Square.H8);
+        setByBoard(Piece.BLACK_ROOK,   Square.A8);
+        setByBoard(Piece.BLACK_KNIGHT, Square.B8);
+        setByBoard(Piece.BLACK_KNIGHT, Square.G8);
+        setByBoard(Piece.BLACK_BISHOP, Square.C8);
+        setByBoard(Piece.BLACK_BISHOP, Square.F8);
+        setByBoard(Piece.BLACK_PAWN,   Square.A7);
+        setByBoard(Piece.BLACK_PAWN,   Square.B7);
+        setByBoard(Piece.BLACK_PAWN,   Square.C7);
+        setByBoard(Piece.BLACK_PAWN,   Square.D7);
+        setByBoard(Piece.BLACK_PAWN,   Square.E7);
+        setByBoard(Piece.BLACK_PAWN,   Square.F7);
+        setByBoard(Piece.BLACK_PAWN,   Square.G7);
+        setByBoard(Piece.BLACK_PAWN,   Square.H7);
 
         calculateAllCacheBoards();
+        journalSize = 0;  // setup writes are never rolled back
 
         enPassantTarget = PawnMoves.NO_EN_PASSANT_VALUE;  // set to -1 and don't update zobrist key.  May be better to have a non 0 value (64) so that it is always set and unset?
     }
@@ -109,22 +155,24 @@ public class Board {
      */
     public Board(String fen) {
         boards = new long[Piece.SIZE];
-        pieceCache = new Piece[64];
+        pieceCache = new Piece[SQUARES];
         zobristHasher = new ZobristHasher();
 
         enPassantTarget = PawnMoves.NO_EN_PASSANT_VALUE;
+        clearPieceCache();  // initialize all squares to Piece.EMPTY before populating
         this.populate(fen);
         populatePieceCache();
         calculateAllCacheBoards();
+        journalSize = 0;  // setup writes are never rolled back
     }
 
     // --------------------------- Static Methods ---------------------------
     public static int rank(int location) {
-        return location >> 3;   // div 8
+        return location >> RANK_SHIFT;   // div 8
     }
 
     public static int file(int location) {
-        return location & 0x7;  // modulo 8
+        return location & FILE_MASK;  // modulo 8
     }
 
     /** returns locations from 0-63 **/
@@ -133,7 +181,7 @@ public class Board {
         int[] result = new int[bitsSet];
         int counter = 0;
 
-        for (int i = 0; i < 64 && counter < bitsSet; i++) {
+        for (int i = 0; i < SQUARES && counter < bitsSet; i++) {
             if ((l & (1L << i)) != 0) {
                 result[counter++] = i;
             }
@@ -146,10 +194,10 @@ public class Board {
     public static void printOccupied(long board) {
         String reversedLong = longToReversedBinaryString(board);
 
-        for (int rank = 7; rank >= 0; rank--) {
+        for (int rank = LAST_RANK; rank >= 0; rank--) {
             logger.atInfo().log("{}: {}",
                 rank + 1,
-                reversedLong.substring(rank * 8, (rank + 1) * 8).replace('0', '.'));
+                reversedLong.substring(rank * FILES, (rank + 1) * FILES).replace('0', '.'));
         }
 
         logger.atInfo().log("   abcdefgh");
@@ -166,25 +214,20 @@ public class Board {
     // --------------------------- Instance Methods ---------------------------
 
     public void printOccupiedBoard() {
-        StringBuilder prettyBoard = new StringBuilder(64);
+        StringBuilder prettyBoard = new StringBuilder(SQUARES);
 
-        for (int i = 0; i < 64; i++) {
+        for (int i = 0; i < SQUARES; i++) {
             prettyBoard.insert(i, get(i));
         }
 
-        CharSequence[] ranks = new CharSequence[8];
+        CharSequence[] ranks = new CharSequence[RANKS];
 
-        for (int i = 7; i >= 0; i--) {
-            ranks[i] = prettyBoard.subSequence(i * 8, (i + 1) * 8).toString().replace("", " ");
+        for (int i = LAST_RANK; i >= 0; i--) {
+            ranks[i] = prettyBoard.subSequence(i * FILES, (i + 1) * FILES).toString().replace("", " ");
             logger.atDebug().log("{}: {}", i + 1, ranks[i]);
         }
         logger.atDebug().log("-+-----------------");
         logger.atDebug().log("    a b c d e f g h");
-    }
-
-    public void setBoards(long[] boards) {
-        this.boards = Arrays.copyOf(boards, boards.length);
-        calculateAllCacheBoards();
     }
 
     public long[] getBoards() {
@@ -193,22 +236,22 @@ public class Board {
 
     private void populate(String fen) {
         char[] fenCh = fen.toCharArray();
-        int rank = 7;
-        int location = 56;
+        int rank = LAST_RANK;
+        int location = LAST_RANK_START;
 
         for (char element : fenCh) {
-            if (element == '/') {
+            if (element == RANK_SEPARATOR) {
                 if (Board.file(location) != 0)
                     throw new IllegalArgumentException("Invalid FEN: " + fen);
 
-                location = --rank * 8;
+                location = --rank * FILES;
 
                 continue;
             }
 
             // break if the fenCH[i] is a digit
             if (Character.isDigit(element)) {
-                location += Character.digit(element, 10);
+                location += Character.digit(element, DECIMAL_RADIX);
                 continue;
             }
 
@@ -219,19 +262,102 @@ public class Board {
     public void setByBoard(Piece piece, int location) {
         assert location >= 0;
 
-        this.boards[piece.getIndex()] |= (1L << location);
+        long bit = 1L << location;
+        // One piece per square: the incremental caches (and clearByBoard) rely on it.
+        assert (occupiedBoard & bit) == 0 : "setByBoard onto occupied square " + location;
+        record(JOURNAL_SET, piece.getIndex(), location);
+        this.boards[piece.getIndex()] |= bit;
+        setCacheBits(piece.getIndex(), bit);
         zobristHasher.updatePiece(piece, location);
         pieceCache[location] = piece;
-
     }
 
     public void clearByBoard(Piece piece, int boardIndex, int location) {
         if(piece == Piece.EMPTY)
             return;
 
-        this.boards[boardIndex] &= ~(1L << location);
+        long bit = 1L << location;
+        record(0, boardIndex, location);
+        this.boards[boardIndex] &= ~bit;
+        clearCacheBits(boardIndex, bit);
         zobristHasher.updatePiece(piece, location);
         pieceCache[location] = Piece.EMPTY;
+    }
+
+    /*
+     * Keep the aggregate cache boards in step with a single-square change, so update() need not
+     * recompute them from all piece boards. Board indices 0-5 are white (0 is the king), 6-11 black
+     * (6 is the king). EMPTY (12) contributes to no colour cache, matching calculateAllCacheBoards().
+     */
+    private void setCacheBits(int boardIndex, long bit) {
+        occupiedBoard |= bit;
+        if (boardIndex < Piece.PIECE_TYPES_PER_SIDE) {
+            whiteBoard |= bit;
+            if (boardIndex != 0) whiteBoardWithoutKing |= bit;
+        } else if (boardIndex < Piece.COLORED_PIECE_COUNT) {
+            blackBoard |= bit;
+            if (boardIndex != Piece.PIECE_TYPES_PER_SIDE) blackBoardWithoutKing |= bit;
+        }
+    }
+
+    private void clearCacheBits(int boardIndex, long bit) {
+        long keep = ~bit;
+        occupiedBoard &= keep;
+        if (boardIndex < Piece.PIECE_TYPES_PER_SIDE) {
+            whiteBoard &= keep;
+            whiteBoardWithoutKing &= keep;
+        } else if (boardIndex < Piece.COLORED_PIECE_COUNT) {
+            blackBoard &= keep;
+            blackBoardWithoutKing &= keep;
+        }
+    }
+
+    private void record(int op, int boardIndex, int location) {
+        if (journalSize == journal.length) journal = Arrays.copyOf(journal, journal.length * 2);
+        journal[journalSize++] = op | (boardIndex << BOARD_INDEX_SHIFT) | (pieceCache[location].getIndex() << PIECE_INDEX_SHIFT) | location;
+    }
+
+    /** The current journal position, to pass to rollback(). */
+    public int mark() {
+        return journalSize;
+    }
+
+    /*
+     * Undo every square change made since mark, newest first, restoring the piece boards, the cache
+     * boards and the piece cache. The Zobrist key is not touched: callers restore it wholesale.
+     */
+    public void rollback(int mark) {
+        assert mark >= 0 && mark <= journalSize : "rollback to " + mark + " beyond journal size " + journalSize;
+        for (int i = journalSize - 1; i >= mark; i--) {
+            int entry = journal[i];
+            int location = entry & LOCATION_MASK;
+            int boardIndex = (entry >>> BOARD_INDEX_SHIFT) & BOARD_INDEX_MASK;
+            long bit = 1L << location;
+
+            if ((entry & JOURNAL_SET) != 0) {
+                boards[boardIndex] &= ~bit;
+                clearCacheBits(boardIndex, bit);
+            } else {
+                boards[boardIndex] |= bit;
+                setCacheBits(boardIndex, bit);
+            }
+            pieceCache[location] = PIECE_BY_INDEX[(entry >>> PIECE_INDEX_SHIFT) & PIECE_INDEX_MASK];
+        }
+        journalSize = mark;
+    }
+
+    /** True when the cache boards match a full recomputation from the piece boards. Test support. */
+    boolean cachesConsistent() {
+        // Mirrors calculateAllCacheBoards() exactly.
+        long occupied = 0L, whiteNoKing = 0L, blackNoKing = 0L;
+        for (int i = 0; i < boards.length; i++) occupied |= boards[i];
+        for (int i = 1; i < Piece.PIECE_TYPES_PER_SIDE; i++) whiteNoKing |= boards[i];
+        for (int i = Piece.PIECE_TYPES_PER_SIDE + 1; i < Piece.COLORED_PIECE_COUNT; i++) blackNoKing |= boards[i];
+        return occupied == occupiedBoard
+            && whiteNoKing == whiteBoardWithoutKing
+            && blackNoKing == blackBoardWithoutKing
+            && (whiteNoKing | boards[Piece.WHITE_KING.getIndex()]) == whiteBoard
+            && (blackNoKing | boards[Piece.BLACK_KING.getIndex()]) == blackBoard;
     }
 
     // TODO: This is only used in one place.  Can I remove it?
@@ -242,7 +368,9 @@ public class Board {
             if((boards[i] & bitToClear) != 0) {
                 // clear the bit at the location on all boards
                 // zobristHasher.toggleZorbistMask(bitToClear);
+                record(0, i, location);
                 boards[i] &= ~bitToClear;
+                clearCacheBits(i, bitToClear);
                 cleared = true;
                 break;
             }
@@ -391,8 +519,6 @@ public class Board {
             setByBoard(m.getPiece(), m.getTo()); // set
         }
 
-        calculateAllCacheBoards();
-
         if(removedPiece != Piece.EMPTY)
             m.setCapturePiece(removedPiece);
 
@@ -440,7 +566,7 @@ public class Board {
     }
 
     public boolean blackHasAllOriginalPieces() {
-        return getPawnLocations(PlayerColor.BLACK).length == 8 &&
+        return getPawnLocations(PlayerColor.BLACK).length == INITIAL_PAWN_COUNT &&
             getRookLocations(PlayerColor.BLACK).length == 2 &&
             getKnightLocations(PlayerColor.BLACK).length == 2 &&
             getBishopLocations(PlayerColor.BLACK).length == 2 &&
@@ -463,7 +589,7 @@ public class Board {
     }
 
     public boolean whiteHasAllOriginalPieces() {
-        return getPawnLocations(PlayerColor.WHITE).length == 8 &&
+        return getPawnLocations(PlayerColor.WHITE).length == INITIAL_PAWN_COUNT &&
             getRookLocations(PlayerColor.WHITE).length == 2 &&
             getKnightLocations(PlayerColor.WHITE).length == 2 &&
             getBishopLocations(PlayerColor.WHITE).length == 2 &&
@@ -597,20 +723,8 @@ public class Board {
         calculateOccupied();
     }
 
-    public long[] copyOfBoards() {
-        return getBoards().clone();  // array of primitives will be cloned.
-    }
-
-    public Piece[] copyOfPieceCache() {
-        return Arrays.copyOf(pieceCache, pieceCache.length);
-    }
-
     public Piece[] getPieceCache() {
         return pieceCache;
-    }
-
-    public void setPieceCache(Piece[] pieceCache) {
-        this.pieceCache = pieceCache;
     }
 
     public long getWhite() {
@@ -700,7 +814,16 @@ public class Board {
         zobristHasher.updateCastlingRights(castlingRights);
     }
 
-    // only used in undo()
+    /** Restore castling rights without Zobrist work; the caller restores the key wholesale. */
+    void restoreCastlingRights(int rights) {
+        castlingRights = rights;
+    }
+
+    /** Restore the en passant target without Zobrist work; the caller restores the key wholesale. */
+    void restoreEnPassantTarget(int target) {
+        enPassantTarget = target;
+    }
+
     public void setCastlingRights(int rights) {
         zobristHasher.updateCastlingRights(castlingRights);  // remove the current rights
         castlingRights = rights;
@@ -732,6 +855,19 @@ public class Board {
         return (kingCaptures(location) & getKings(color)) != 0;
     }
 
+    /*
+     * Pieces of the given colour that attack a square, with sliders blocked by the given occupancy
+     * (which may differ from the board's, e.g. with the moving king lifted off).
+     */
+    public long attackersTo(int location, PlayerColor color, long occupancy) {
+        long queens = getQueens(color);
+        return (StraightLineMoves.getRookAttacks(location, occupancy) & (getRooks(color) | queens))
+            | (StraightLineMoves.getBishopAttacks(location, occupancy) & (getBishops(color) | queens))
+            | (pawnCaptures(color.otherColor(), location) & getPawns(color))
+            | (knightCaptures(location) & getKnights(color))
+            | (kingCaptures(location) & getKings(color));
+    }
+
 
     public void pawnMoves(MoveList<Move> playerMoves, PlayerColor activePlayerColor) {
         if(activePlayerColor == PlayerColor.WHITE) {
@@ -756,8 +892,8 @@ public class Board {
     }
 
     private void whiteTwoStepsForward(MoveList<Move> playerMoves, long oneStep) {
-        long twoStep = ((oneStep & Board.RANK_3) << 8L) & ~getOccupied();
-        int diff = -16;
+        long twoStep = ((oneStep & Board.RANK_3) << RANK_STEP) & ~getOccupied();
+        int diff = -DOUBLE_RANK_STEP;
 
         for (int dest : Board.bitboardToArray(twoStep)) {
             Move m = new Move(Piece.WHITE_PAWN, dest + diff, dest, Move.NON_CAPTURE);
@@ -766,7 +902,7 @@ public class Board {
             enPassantMask &= Board.RANK_4;
 
             if(enPassantMask != 0) {
-                m.setEnPassant(dest - 8);
+                m.setEnPassant(dest - RANK_STEP);
             }
 
             playerMoves.add(m);
@@ -774,8 +910,8 @@ public class Board {
     }
 
     private void blackTwoStepsForward(MoveList<Move> playerMoves, long oneStep) {
-        long twoStep = ((oneStep & Board.RANK_6) >> 8L) & ~getOccupied();
-        int diff = 16;
+        long twoStep = ((oneStep & Board.RANK_6) >> RANK_STEP) & ~getOccupied();
+        int diff = DOUBLE_RANK_STEP;
 
         for (int dest : Board.bitboardToArray(twoStep)) {
             Move m = new Move(Piece.BLACK_PAWN, dest + diff, dest, Move.NON_CAPTURE);
@@ -784,7 +920,7 @@ public class Board {
             enPassantMask &= Board.RANK_5;
 
             if(enPassantMask != 0) {
-                m.setEnPassant(dest + 8);
+                m.setEnPassant(dest + RANK_STEP);
             }
 
             playerMoves.add(m);
@@ -792,8 +928,8 @@ public class Board {
     }
 
     private long whitePawnOneStep(MoveList<Move> playerMoves) {
-        long oneStep = (getWhitePawnBoard() << 8L) & ~getOccupied();
-        int diff = -8;
+        long oneStep = (getWhitePawnBoard() << RANK_STEP) & ~getOccupied();
+        int diff = -RANK_STEP;
         Piece piece = Piece.WHITE_PAWN;
 
         // promotions
@@ -815,8 +951,8 @@ public class Board {
     }
 
     private long blackPawnOneStep(MoveList<Move> playerMoves) {
-        long oneStep = (getBlackPawnBoard() >> 8L) & ~getOccupied();
-        int diff = 8;
+        long oneStep = (getBlackPawnBoard() >> RANK_STEP) & ~getOccupied();
+        int diff = RANK_STEP;
         Piece piece = Piece.BLACK_PAWN;
 
         // promotions
@@ -841,7 +977,7 @@ public class Board {
         long attackBoard;
         long pawns = getBlackPawnBoard();
         long opponentBoard = getWhite();
-        boolean hasEnPassantTarget = hasEnPassantTarget();
+        boolean hasEnPassantTarget = hasEnPassantTargetFor(PlayerColor.BLACK);
         Piece piece = Piece.BLACK_PAWN;
 
         for(int i : Board.bitboardToArray(pawns)) {
@@ -878,7 +1014,7 @@ public class Board {
         long attackBoard;
         long pawns = getWhitePawnBoard();
         long opponentBoard = getBlack();
-        boolean hasEnPassantTarget = hasEnPassantTarget();
+        boolean hasEnPassantTarget = hasEnPassantTargetFor(PlayerColor.WHITE);
         Piece piece = Piece.WHITE_PAWN;
         for(int i : Board.bitboardToArray(pawns)) {
             // capture
@@ -1042,6 +1178,148 @@ public class Board {
         }
     }
 
+    /**
+     * Pseudo-legal captures, en passant captures and promotions for a colour: the subset of the
+     * pseudo-legal moves that quiescence searches, in the same relative order the full generators
+     * produce them (rook, knight, bishop, queen, king, pawn), so move ordering ties break the same way.
+     */
+    public void tacticalMoves(MoveList<Move> playerMoves, PlayerColor color) {
+        long occupied = getOccupied();
+        long opponent = color == PlayerColor.WHITE ? getBlack() : getWhite();
+        long queens = getQueens(color);
+
+        long pieces = getRooks(color);
+        while (pieces != 0) {
+            int from = Long.numberOfTrailingZeros(pieces);
+            addCaptures(playerMoves, from, StraightLineMoves.getRookAttacks(from, occupied) & occupied & opponent);
+            pieces &= pieces - 1;
+        }
+        pieces = getKnights(color);
+        while (pieces != 0) {
+            int from = Long.numberOfTrailingZeros(pieces);
+            addCaptures(playerMoves, from, KnightMoves.KNIGHT_MOVES[from] & opponent);
+            pieces &= pieces - 1;
+        }
+        pieces = getBishops(color);
+        while (pieces != 0) {
+            int from = Long.numberOfTrailingZeros(pieces);
+            addCaptures(playerMoves, from, StraightLineMoves.getBishopAttacks(from, occupied) & occupied & opponent);
+            pieces &= pieces - 1;
+        }
+        pieces = queens;
+        while (pieces != 0) {
+            int from = Long.numberOfTrailingZeros(pieces);
+            long attacks = StraightLineMoves.getBishopAttacks(from, occupied) | StraightLineMoves.getRookAttacks(from, occupied);
+            addCaptures(playerMoves, from, attacks & occupied & opponent);
+            pieces &= pieces - 1;
+        }
+        int king = getKingLocation(color);
+        if (king >= 0)
+            addCaptures(playerMoves, king, KingMoves.KING_MOVES[king] & opponent);
+
+        if (color == PlayerColor.WHITE) {
+            addPushPromotions(playerMoves, (getWhitePawnBoard() << RANK_STEP) & ~occupied & Board.RANK_8, -RANK_STEP,
+                Piece.WHITE_PAWN, Piece.WHITE_QUEEN, Piece.WHITE_BISHOP, Piece.WHITE_KNIGHT, Piece.WHITE_ROOK);
+            whitePawnAttacks(playerMoves);
+        } else {
+            addPushPromotions(playerMoves, (getBlackPawnBoard() >> RANK_STEP) & ~occupied & Board.RANK_1, RANK_STEP,
+                Piece.BLACK_PAWN, Piece.BLACK_QUEEN, Piece.BLACK_BISHOP, Piece.BLACK_KNIGHT, Piece.BLACK_ROOK);
+            blackPawnAttacks(playerMoves);
+        }
+    }
+
+    private void addCaptures(MoveList<Move> playerMoves, int from, long targets) {
+        Piece piece = get(from);
+        while (targets != 0) {
+            playerMoves.add(new Move(piece, from, Long.numberOfTrailingZeros(targets), Move.CAPTURE));
+            targets &= targets - 1;
+        }
+    }
+
+    // Same order as white/blackPawnOneStep: queen, bishop, knight, rook.
+    private static void addPushPromotions(MoveList<Move> playerMoves, long destinations, int diff, Piece pawn,
+                                          Piece queen, Piece bishop, Piece knight, Piece rook) {
+        while (destinations != 0) {
+            int dest = Long.numberOfTrailingZeros(destinations);
+            playerMoves.add(new Move(pawn, dest + diff, dest, Move.NON_CAPTURE, queen));
+            playerMoves.add(new Move(pawn, dest + diff, dest, Move.NON_CAPTURE, bishop));
+            playerMoves.add(new Move(pawn, dest + diff, dest, Move.NON_CAPTURE, knight));
+            playerMoves.add(new Move(pawn, dest + diff, dest, Move.NON_CAPTURE, rook));
+            destinations &= destinations - 1;
+        }
+    }
+
+    /**
+     * The number of moves {@link #pseudoLegalMoves}-style generation produces for a colour, without
+     * building them: equal to rook+knight+bishop+queen+king+pawn moves added to a list. Promotions
+     * count four. Matches the generators exactly, so it can stand in for them in the evaluator.
+     */
+    public int pseudoLegalMoveCount(PlayerColor color) {
+        boolean white = color == PlayerColor.WHITE;
+        long occupied = getOccupied();
+        long empty = ~occupied;
+        long opponent = white ? getBlack() : getWhite();
+        int count = 0;
+
+        long pieces = getKnights(color);
+        while (pieces != 0) {
+            long attacks = KnightMoves.KNIGHT_MOVES[Long.numberOfTrailingZeros(pieces)];
+            count += Long.bitCount(attacks & empty) + Long.bitCount(attacks & opponent);
+            pieces &= pieces - 1;
+        }
+
+        long queens = getQueens(color);
+        pieces = getRooks(color) | queens;
+        while (pieces != 0) {
+            long attacks = StraightLineMoves.getRookAttacks(Long.numberOfTrailingZeros(pieces), occupied);
+            count += Long.bitCount(attacks & empty) + Long.bitCount(attacks & occupied & opponent);
+            pieces &= pieces - 1;
+        }
+
+        pieces = getBishops(color) | queens;
+        while (pieces != 0) {
+            long attacks = StraightLineMoves.getBishopAttacks(Long.numberOfTrailingZeros(pieces), occupied);
+            count += Long.bitCount(attacks & empty) + Long.bitCount(attacks & occupied & opponent);
+            pieces &= pieces - 1;
+        }
+
+        int king = getKingLocation(color);
+        if (king >= 0) {
+            long kingMoves = KingMoves.KING_MOVES[king];
+            count += Long.bitCount((kingMoves & empty) | KingMoves.castlingTargets(this, white))
+                + Long.bitCount(kingMoves & opponent);
+        }
+
+        long targets = hasEnPassantTargetFor(color) ? opponent | (1L << getEnPassantTarget()) : opponent;
+        long pawns = getPawns(color);
+        long oneStep, twoStep, left, right, lastRank;
+        if (white) {
+            oneStep = (pawns << RANK_STEP) & empty;
+            twoStep = ((oneStep & ~Board.RANK_8 & Board.RANK_3) << RANK_STEP) & empty;
+            left  = (pawns << ANTI_DIAGONAL_STEP) & ~Board.FILE_H & targets;
+            right = (pawns << DIAGONAL_STEP) & ~Board.FILE_A & targets;
+            lastRank = Board.RANK_8;
+        } else {
+            oneStep = (pawns >> RANK_STEP) & empty;      // signed shift, as blackPawnOneStep uses
+            twoStep = ((oneStep & ~Board.RANK_1 & Board.RANK_6) >> RANK_STEP) & empty;
+            left  = (pawns >>> DIAGONAL_STEP) & ~Board.FILE_H & targets;
+            right = (pawns >>> ANTI_DIAGONAL_STEP) & ~Board.FILE_A & targets;
+            lastRank = Board.RANK_1;
+        }
+        // Each diagonal separately: two pawns capturing onto one square are two moves.
+        count += pawnMoveCount(oneStep, lastRank) + Long.bitCount(twoStep)
+            + pawnMoveCount(left, lastRank) + pawnMoveCount(right, lastRank);
+
+        return count;
+    }
+
+    /** A pawn reaching the last rank can promote to a queen, rook, bishop or knight. */
+    private static final int PROMOTION_CHOICES = 4;
+
+    private static int pawnMoveCount(long destinations, long lastRank) {
+        return Long.bitCount(destinations & ~lastRank) + PROMOTION_CHOICES * Long.bitCount(destinations & lastRank);
+    }
+
     private long rookCaptures(PlayerColor pc, int targetLocation) {
         long rooks = getRooks(pc);
         long rooksAttacks = getRookAttacksForSquare(targetLocation);
@@ -1086,10 +1364,10 @@ public class Board {
 
     // implement a Forsyth-Edwards toString() method
     public String toFen() {
-        StringBuilder f = new StringBuilder(100);
+        StringBuilder f = new StringBuilder(TOFEN_CAPACITY);
 
-        int rank = 7;
-        int location = 56;
+        int rank = LAST_RANK;
+        int location = LAST_RANK_START;
         int max;
         int n;
         Piece p;
@@ -1098,7 +1376,7 @@ public class Board {
             p = get(location);
 
             if (p == Piece.EMPTY) {
-                max = 8 - file(location);
+                max = FILES - file(location);
                 n = this.nextPiece(location, max);
                 f.append(n - location); // use a number to show how many spaces are left
             } else {
@@ -1110,10 +1388,10 @@ public class Board {
 
             if (file(location) == 0) {
                 if (rank > 0) {
-                    f.append('/');
+                    f.append(RANK_SEPARATOR);
                 }
                 rank--;
-                location = rank * 8;
+                location = rank * FILES;
             }
         }
 
@@ -1124,7 +1402,7 @@ public class Board {
     protected int nextPiece(int location, int max) {
         int i = 1;
 
-        while (location + i < 64 &&
+        while (location + i < SQUARES &&
             i < max &&
             this.get(location + i) == Piece.EMPTY)
             i++;
@@ -1153,7 +1431,7 @@ public class Board {
     // --------------------------- En Passant ---------------------------
 
     void setEnPassantTargetFromFen(String target) {
-        if(target.equals(PawnMoves.NO_EN_PASSANT))
+        if(PawnMoves.NO_EN_PASSANT.equals(target))
             clearEnPassantTarget();
         else
             setEnPassantTarget(FenString.squareToLocation(target));
@@ -1188,6 +1466,17 @@ public class Board {
     }
 
     public boolean hasEnPassantTarget() { return enPassantTarget != PawnMoves.NO_EN_PASSANT_VALUE; }
+
+    /**
+     * Whether the en passant square can be captured onto by the given colour: White captures onto the
+     * sixth rank, Black onto the third. The other colour has no en passant capture, even if one of its
+     * pawns attacks that square.
+     */
+    public boolean hasEnPassantTargetFor(PlayerColor color) {
+        if (!hasEnPassantTarget()) return false;
+        long target = 1L << enPassantTarget;
+        return (target & (color == PlayerColor.WHITE ? Board.RANK_6 : Board.RANK_3)) != 0;
+    }
 
     public long calculateFullZorbistKey(PlayerColor pc) {
         return zobristHasher.calculateFullZorbistKey(pc,this);

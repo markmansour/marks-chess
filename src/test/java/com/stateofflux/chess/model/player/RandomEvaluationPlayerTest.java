@@ -2,7 +2,6 @@ package com.stateofflux.chess.model.player;
 
 import com.stateofflux.chess.model.Game;
 import com.stateofflux.chess.model.PlayerColor;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -10,7 +9,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Tag("UnitTest")
 public class RandomEvaluationPlayerTest {
-    @Disabled("Plays a full game.  Disable.")
+    // Plays a full game.
+    @Tag("FullGameTest")  // opt-in: mvn test -Dtest.groups=FullGameTest -Dtest.excludedGroups=DebugTest
     @Test public void randomVsRandom() {
         Game game = new Game();
         Evaluator evaluator = new MaterialEvaluator();
@@ -23,7 +23,9 @@ public class RandomEvaluationPlayerTest {
         assertThat(game.isOver()).isTrue();
     }
 
-    @Disabled(value = "Cannot get stdin when running unit tests.  Used for debugging.")
+    // Cannot get stdin when running unit tests.  Used for debugging.
+    // Interactive: HumanPlayer reads moves from stdin, so run it from an IDE, not unattended.
+    @Tag("DebugTest")  // opt-in: mvn test -Dtest.groups=DebugTest -Dtest.excludedGroups=
     @Test public void testChessAi() {
         Game game = new Game();
         Evaluator evaluator = new ChessAIEvaluator();
@@ -37,7 +39,8 @@ public class RandomEvaluationPlayerTest {
         assertThat(game.isOver()).isTrue();
     }
 
-    @Disabled(value = "Takes too long to run")
+    // Takes too long to run
+    @Tag("FullGameTest")  // opt-in: mvn test -Dtest.groups=FullGameTest -Dtest.excludedGroups=DebugTest
     @Test public void testChessAiVsBasicNegaMax() {
         Game game = new Game();
 

@@ -8,6 +8,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Tag("UnitTest")
 class PestoEvaluatorTest {
+    private static final int QUEEN_ADVANTAGE_THRESHOLD = 800;
+
     @Test
     public void startingPositionIsSymmetric() {
         Game game = new Game();
@@ -30,7 +32,7 @@ class PestoEvaluatorTest {
         // Black's queen removed; white to move. Score is from the side-to-move (white) perspective.
         Game game = new Game("rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
         Evaluator e = new PestoEvaluator();
-        assertThat(e.evaluate(game, 0)).isGreaterThan(800);
+        assertThat(e.evaluate(game, 0)).isGreaterThan(QUEEN_ADVANTAGE_THRESHOLD);
     }
 
     @Test
@@ -38,7 +40,7 @@ class PestoEvaluatorTest {
         // White's queen removed; white to move.
         Game game = new Game("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1");
         Evaluator e = new PestoEvaluator();
-        assertThat(e.evaluate(game, 0)).isLessThan(-800);
+        assertThat(e.evaluate(game, 0)).isLessThan(-QUEEN_ADVANTAGE_THRESHOLD);
     }
 
     @Test

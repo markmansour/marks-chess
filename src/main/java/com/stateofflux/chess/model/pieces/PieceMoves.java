@@ -35,7 +35,7 @@ public abstract class PieceMoves implements PieceMovesInterface {
         if(l == 0L)
             return -1;
 
-        return 63 - Long.numberOfLeadingZeros(l);
+        return Board.LAST_SQUARE - Long.numberOfLeadingZeros(l);
     }
 
     /**
