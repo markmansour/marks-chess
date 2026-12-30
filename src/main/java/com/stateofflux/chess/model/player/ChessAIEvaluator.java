@@ -13,6 +13,7 @@ import static java.lang.Long.bitCount;
  * Implementation of https://github.com/zeyu2001/chess-ai/blob/main/js/main.js#L132 (evaluateBoard)
  */
 public class ChessAIEvaluator extends PieceSquareEvaluator {
+    private static final int CHECK_BONUS = 50;
     protected static final Map<Character, Integer> PIECE_WEIGHTS = Map.of(
         Piece.PAWN_ALGEBRAIC, 100,
         Piece.KNIGHT_ALGEBRAIC, 280,
@@ -141,7 +142,7 @@ public class ChessAIEvaluator extends PieceSquareEvaluator {
             return 0;
 
         if(game.isChecked()) {
-            bonus += 50 * sideMoved;
+            bonus += CHECK_BONUS * sideMoved;
         }
 
         Board b = game.getBoard();
@@ -154,12 +155,10 @@ public class ChessAIEvaluator extends PieceSquareEvaluator {
                 + PIECE_WEIGHTS.get(Piece.KNIGHT_ALGEBRAIC) * (bitCount(b.getWhiteKnightBoard()) - bitCount(b.getBlackKnightBoard()))
                 + PIECE_WEIGHTS.get(Piece.PAWN_ALGEBRAIC) * (bitCount(b.getWhitePawnBoard()) - bitCount(b.getBlackPawnBoard()));
 
+        // No last move: the start of a game, or a null move in search. Neither earns a capture bonus.
         Move lastMove = game.getLastMove();
 
-        if(lastMove == null)
-            return 0;
-
-        if(lastMove.isCapture()) {
+        if(lastMove != null && lastMove.isCapture()) {
             bonus += PIECE_WEIGHTS.get(lastMove.getCapturePiece().getAlgebraicChar()) * sideMoved;
         }
 

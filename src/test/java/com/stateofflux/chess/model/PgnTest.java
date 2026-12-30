@@ -8,6 +8,11 @@ import static org.assertj.core.api.Assertions.*;
 
 @Tag("UnitTest")
 public class PgnTest {
+    private static final int SHORT_GAME_MOVES = 17;
+    private static final int SHORT_GAME_TAG_PAIRS = 18;
+    private static final int LONG_GAME_MOVES = 125;
+    private static final int LONG_GAME_TAG_PAIRS = 19;
+
     private static final Logger LOGGER = LoggerFactory.getLogger(PgnTest.class);
 
     @Test public void readWellFormedPgn() {
@@ -37,8 +42,8 @@ public class PgnTest {
         // PgnReader reader = new PgnReader(new BufferedReader(new StringReader(pgnString)));
         Pgn pgn = new Pgn(pgnString);
 
-        assertThat(pgn.getMoves()).hasSize(17);
-        assertThat(pgn.getTagPairs()).hasSize(18);
+        assertThat(pgn.getMoves()).hasSize(SHORT_GAME_MOVES);
+        assertThat(pgn.getTagPairs()).hasSize(SHORT_GAME_TAG_PAIRS);
         assertThat(pgn.getMoves().get(pgn.getMoves().size() -1).blackMove()).isEmpty();
     }
 
@@ -70,8 +75,8 @@ public class PgnTest {
         // PgnReader reader = new PgnReader(new BufferedReader(new StringReader(pgnString)));
         Pgn pgn = new Pgn(pgnString);
 
-        assertThat(pgn.getMoves()).hasSize(125);
-        assertThat(pgn.getTagPairs()).hasSize(19);
+        assertThat(pgn.getMoves()).hasSize(LONG_GAME_MOVES);
+        assertThat(pgn.getTagPairs()).hasSize(LONG_GAME_TAG_PAIRS);
         assertThat(pgn.getMoves().get(pgn.getMoves().size() -1).blackMove()).isNotEmpty();
     }
 
@@ -103,8 +108,8 @@ public class PgnTest {
         // PgnReader reader = new PgnReader(new BufferedReader(new StringReader(pgnString)));
         Pgn pgn = new Pgn(pgnString);
 
-        assertThat(pgn.getMoves()).hasSize(17);
-        assertThat(pgn.getTagPairs()).hasSize(18);
+        assertThat(pgn.getMoves()).hasSize(SHORT_GAME_MOVES);
+        assertThat(pgn.getTagPairs()).hasSize(SHORT_GAME_TAG_PAIRS);
         assertThat(pgn.getMoves().get(pgn.getMoves().size() -1).blackMove()).isEmpty();
     }
 
@@ -136,8 +141,8 @@ public class PgnTest {
         // PgnReader reader = new PgnReader(new BufferedReader(new StringReader(pgnString)));
         Pgn pgn = new Pgn(pgnString);
 
-        assertThat(pgn.getMoves()).hasSize(17);
-        assertThat(pgn.getTagPairs()).hasSize(18);
+        assertThat(pgn.getMoves()).hasSize(SHORT_GAME_MOVES);
+        assertThat(pgn.getTagPairs()).hasSize(SHORT_GAME_TAG_PAIRS);
         assertThat(pgn.getMoves().get(pgn.getMoves().size() -1).blackMove()).isEmpty();
     }
 

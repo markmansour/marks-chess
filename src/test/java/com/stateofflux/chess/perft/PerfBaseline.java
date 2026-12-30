@@ -3,6 +3,7 @@ package com.stateofflux.chess.perft;
 import com.stateofflux.chess.model.FenString;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -17,6 +18,9 @@ import java.util.concurrent.TimeUnit;
  * ({@link HashMoveOrderingRegressionTest}) cannot drift apart.
  */
 public final class PerfBaseline {
+    private static final String HEADER_PREFIX = "position";
+    private static final int NODES_OFF_COLUMN = 3;
+
     private PerfBaseline() {}
 
     /** A position and the fixed depth it is searched to. */
@@ -42,17 +46,18 @@ public final class PerfBaseline {
             return rows;
 
         for (String line : Files.readAllLines(BASELINE)) {
-            if (line.isBlank() || line.startsWith("position")) continue;   // skip header
+            if (line.isBlank() || line.startsWith(HEADER_PREFIX)) continue;   // skip header
             String[] f = line.split(",");
-            rows.put(f[0], new Baseline(Integer.parseInt(f[1]), Long.parseLong(f[2]), Long.parseLong(f[3])));
+            rows.put(f[0], new Baseline(Integer.parseInt(f[1]), Long.parseLong(f[2]), Long.parseLong(f[NODES_OFF_COLUMN])));
         }
         return rows;
     }
 
+    @SuppressWarnings({"PMD.CloseResource", "PMD.AvoidCatchingGenericException"})  // best effort: any failure means "unknown"
     public static String gitSha() {
         try {
             Process p = new ProcessBuilder("git", "rev-parse", "--short", "HEAD").start();
-            String sha = new String(p.getInputStream().readAllBytes()).strip();
+            String sha = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
             p.waitFor(2, TimeUnit.SECONDS);
             return sha.isBlank() ? "unknown" : sha;
         } catch (Exception e) {

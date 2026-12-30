@@ -15,6 +15,8 @@ public abstract class PieceSquareEvaluator implements Evaluator {
     protected static final int BISHOP_VALUE = 330;
     protected static final int QUEEN_VALUE = 900;
     protected static final int KING_VALUE = 20_000;
+    private static final int END_GAME_PIECE_LIMIT = 4;   // end game once a side has fewer pieces than this
+    private static final int LAST_RANK_START = Board.SQUARES - Board.FILES;   // a8: first square of the top rank
 
     // final static Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -26,21 +28,21 @@ public abstract class PieceSquareEvaluator implements Evaluator {
     protected int[] blackKingEndGameTable;
 
     public PieceSquareEvaluator() {
-        pieceSquareTables = new int[12][];
+        pieceSquareTables = new int[Piece.COLORED_PIECE_COUNT][];
     }
 
     /*
      * Assumes size of 64.
      */
     protected static int[] visualToArrayLayout(int[] visualLayout) {
-        assert visualLayout.length == 64;
+        assert visualLayout.length == Board.SQUARES;
 
         int[] arrayLayout = new int[visualLayout.length];
-        for (int i = 7; i >= 0; i--) {
+        for (int i = Board.LAST_RANK; i >= 0; i--) {
             System.arraycopy(
-                visualLayout, i * 8,
-                arrayLayout, (7 - i) * 8,
-                8);
+                visualLayout, i * Board.FILES,
+                arrayLayout, (Board.LAST_RANK - i) * Board.FILES,
+                Board.FILES);
         }
 
         return arrayLayout;
@@ -49,8 +51,8 @@ public abstract class PieceSquareEvaluator implements Evaluator {
     protected static int[] transposeWhiteToBlack(int[] a) {
         int[] result = new int[a.length];  // 64!
 
-        for (int i = 0; i < 8; i++) {
-            System.arraycopy(a, i * 8, result, 56 - (i * 8), 8);
+        for (int i = 0; i < Board.RANKS; i++) {
+            System.arraycopy(a, i * Board.FILES, result, LAST_RANK_START - (i * Board.FILES), Board.FILES);
         }
 
         return result;
@@ -84,16 +86,10 @@ public abstract class PieceSquareEvaluator implements Evaluator {
 
         int mobilityWeight = 1;
 
-        // using pseudo moves as:
-        // a) it's faster than creating legal moves
-        // b) the current game logic doesn't take the moving player into account when cleaning up moves.  e.g. if
-        //    it is white's turn and I ask for black moves, it will remove any black moves that put white in check.
-        MoveList<Move> whiteMoves = game.pseudoLegalMoves(PlayerColor.WHITE);
-        MoveList<Move> blackMoves = game.pseudoLegalMoves(PlayerColor.BLACK);
-
-        // from the perspective of the white player
+        // Pseudo-legal move counts, from bitboards: no move list is built. Pseudo-legal rather than legal
+        // because it is cheaper, and legality filtering only applies to the side to move.
         int mobilityScore = mobilityWeight *
-            (whiteMoves.size() - blackMoves.size());
+            (b.pseudoLegalMoveCount(PlayerColor.WHITE) - b.pseudoLegalMoveCount(PlayerColor.BLACK));
 
 /*
         if (game.isChecked()) {
@@ -107,7 +103,8 @@ public abstract class PieceSquareEvaluator implements Evaluator {
 
 /*
         long kingAttacks = KingMoves.surroundingMoves(b.getKingLocation(getColor()));
-        for(int dest: Board.bitboardToArray(kingAttacks)) {
+        for (long targets = kingAttacks; targets != 0; targets &= targets - 1) {
+            int dest = Long.numberOfTrailingZeros(targets);
             if(b.locationUnderAttack(getColor(), dest)) {
                 bonus += (100 * sideToMove);
             }
@@ -132,7 +129,7 @@ public abstract class PieceSquareEvaluator implements Evaluator {
         Board b = game.getBoard();
         boolean endGame = isEndGame(game);
 
-        for (int i = 0; i < 64; i++) {
+        for (int i = 0; i < Board.SQUARES; i++) {
             Piece p = b.get(i);
             if (p.isEmpty()) continue;
 
@@ -147,7 +144,7 @@ public abstract class PieceSquareEvaluator implements Evaluator {
      * so it reflects the position being scored, not some earlier position the evaluator has seen.
      */
     protected boolean isEndGame(Game game) {
-        return bitCount(game.getBoard().getBlack()) < 4 || bitCount(game.getBoard().getWhite()) < 4;
+        return bitCount(game.getBoard().getBlack()) < END_GAME_PIECE_LIMIT || bitCount(game.getBoard().getWhite()) < END_GAME_PIECE_LIMIT;
     }
 
     private int[] tableFor(Piece p, boolean endGame) {
