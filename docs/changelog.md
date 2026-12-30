@@ -23,6 +23,13 @@ Search speed
   moves took 0.10-0.12 s against the 0.1 s increment. Locally both builds overrun the time budget
   by up to ~30 ms in such positions, so the time manager's margin is thin in both; a 3-0 split of
   three losses has about a 1 in 8 chance if they are equally likely.
+* The search reuses one move list per ply (`Game.generateMovesInto`, `generateTacticalMovesInto`)
+  instead of allocating a 220-slot list at every node. List arrays fall from 27% of the search's
+  allocation to 4%, and sampled allocation from 47.7k to 27.8k on the same searches; `Move`
+  objects are most of the rest. Same moves in the same order: node counts, perft and the baseline
+  are unchanged. Search time 6.33 s -> 6.16 s (-2.7%), in a separate run where main took 7.54 s
+  (-18.4% against main in that run). Not Elo-tested on its own: a 2.7% speedup is below what 6,000
+  games can resolve.
 
 Tooling
 * `tools/elo/jvm-bench.py` compares jars as well as JVM options: a variant's optional third field

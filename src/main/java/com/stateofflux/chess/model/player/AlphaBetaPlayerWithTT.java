@@ -74,6 +74,12 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     private final Move[][] killers = new Move[MAX_PLY + 1][KILLERS_PER_PLY];
     private final int[][][] history = new int[SIDES][SQUARES][SQUARES];
 
+    // One reusable move list per ply, shared by alphaBeta and quiesce. A node's list stays live while
+    // its children run, but children only use deeper plies, and quiesce at a node's own ply runs
+    // before that node generates moves. Lists hold the Move objects only until the ply is reused;
+    // killers, the PV and the TT keep their own references.
+    private final List<MoveList<Move>> plyMoveLists = new ArrayList<>(MAX_PLY + 1);
+
     // Ordering bands: hash move, then captures and promotions, then killers, then quiet moves by history.
     private static final int HASH_MOVE_SCORE = 1 << 30;
     private static final int TACTICAL_SCORE = 1 << 28;
@@ -343,7 +349,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             }
         }
 
-        MoveList<Move> moves = game.generateMoves();
+        MoveList<Move> moves = game.generateMovesInto(movesForPly(ply));
 
         // node is terminal as there are no more moves: checkmate (side to move is in check) or
         // stalemate (a draw). Score it here using the distance from the root so that shorter
@@ -483,7 +489,8 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
 
         // In check: every legal evasion, and none is mate. Otherwise only captures, en passant and
         // promotions; none means a quiet position (stalemate was ruled out above).
-        MoveList<Move> moves = inCheck ? game.generateMoves() : game.generateTacticalMoves();
+        MoveList<Move> buffer = movesForPly(ply);
+        MoveList<Move> moves = inCheck ? game.generateMovesInto(buffer) : game.generateTacticalMovesInto(buffer);
         if (moves.isEmpty())
             return inCheck ? -(Evaluator.MATE_VALUE - ply) : best;
         if (inCheck && (ply >= MAX_PLY || timedOut))
@@ -510,6 +517,15 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
                 break;   // the iteration will be discarded
         }
         return best;
+    }
+
+    /** The reusable move list for a ply; beyond MAX_PLY (not reached in practice) a fresh one. */
+    private MoveList<Move> movesForPly(int ply) {
+        if (ply > MAX_PLY)
+            return new MoveList<>(new ArrayList<>(Game.MOVE_LIST_CAPACITY));
+        while (plyMoveLists.size() <= ply)
+            plyMoveLists.add(new MoveList<>(new ArrayList<>(Game.MOVE_LIST_CAPACITY)));
+        return plyMoveLists.get(ply);
     }
 
     // Quiescence ordering: material gained dominates; the attacker's value breaks ties.
