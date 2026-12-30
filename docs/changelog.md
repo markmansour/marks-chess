@@ -18,6 +18,7 @@ Transposition table
   table memory: `Hash` 16 allocated 96 MB before these changes (two 48 MB tables) and 12 MB now.
   Each search clears the table first and only one player searches at a time, so sharing changes no
   result.
+* `hashfull` counts occupied slots instead of writes, so it no longer exceeds 1000.
 
 Search
 * Killer and history move ordering. The main search orders the hash move, then captures and

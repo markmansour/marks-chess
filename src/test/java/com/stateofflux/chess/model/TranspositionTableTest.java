@@ -30,6 +30,9 @@ public class TranspositionTableTest {
     // {requested MB, expected entries}: the largest power of two whose arrays fit in the request.
     private static final int[][] SIZE_CASES = { {1, 32_768}, {3, 131_072}, {16, 524_288}, {64, 2_097_152} };
     private static final int MAX_MB = 4096;
+    private static final int HASHFULL_FULL = 1000;
+    private static final int REWRITES = 100;
+    private static final int STORED_SCORE = 7;
     private static final long[] TEST_DATA = { -702565069, -651716404, -90772002, 139827217, -818005229, 1941803680, -1748144377, 596276289,
             1921378528, 1368035031, -1425636917, -575780564, 1409290471, 845303300, 1136883922, -1430851484,
             924912986, 92095816, -1065598504, -748528041, 1089599880, -723160118, 598513820, -1833342420,
@@ -143,4 +146,22 @@ public class TranspositionTableTest {
             .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test public void hashfullCountsOccupiedSlotsNotWrites() {
+        TranspositionTable tt = new TranspositionTable(1);
+        Move m = new Move(Piece.EMPTY, 0, 0, false);
+        for (int i = 0; i < REWRITES; i++)   // rewriting one slot fills one slot
+            tt.put(KEY_NON_MATE, STORED_SCORE, m, TranspositionTable.NodeType.EXACT, 1, 1);
+        assertThat(tt.getActiveEntries()).isEqualTo(1);
+
+        int max = tt.getMaxEntries();
+        for (int round = 0; round < 2; round++)   // fill every slot (keys 1..max cover each index), then rewrite them all
+            for (long key = 1; key <= max; key++)
+                tt.put(key, STORED_SCORE, m, TranspositionTable.NodeType.EXACT, 1, 1);
+        assertThat(tt.getActiveEntries()).isEqualTo(max);
+        assertThat(tt.getHashfull()).isEqualTo(HASHFULL_FULL);
+
+        tt.clear();
+        assertThat(tt.getActiveEntries()).isZero();
+        assertThat(tt.getHashfull()).isZero();
+    }
 }

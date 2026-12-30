@@ -138,6 +138,8 @@ public class TranspositionTable {
 
             long d = buildData(newScore, depth, nodeType);
             int index = Math.toIntExact(key & mask); // key & mask will take the modulo of the key
+            if ((keys[index] | data[index] | movesData[index]) == 0L)
+                activeEntries++;   // first fill of an empty slot; replacing an entry doesn't change occupancy
 
             // key ^ d acts as a checksum.  It is possible to generate the same key twice, so xor it with d.  If
             // reversing the xor is the original key, then it was the value inserted into the array.
@@ -209,6 +211,6 @@ public class TranspositionTable {
 
     // 0 is empty, 1000 is full
     public int getHashfull() {
-        return (HASHFULL_MAX * activeEntries) / maxEntries;
+        return (int) ((long) HASHFULL_MAX * activeEntries / maxEntries);
     }
 }
