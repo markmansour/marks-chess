@@ -22,6 +22,7 @@ import java.util.*;
 */
 public class BasicNegaMaxPlayer extends Player {
 
+    @SuppressWarnings("PMD.UnusedPrivateField")  // used by the commented-out trace lines below
     private static final Logger LOGGER = LoggerFactory.getLogger(BasicNegaMaxPlayer.class);
 
     protected int bestMoveScore = 0;
@@ -32,6 +33,10 @@ public class BasicNegaMaxPlayer extends Player {
     protected final Evaluator evaluator;
 
     protected Comparator<Move> moveComparator;
+
+    // Fixed seed for the tie-break shuffle: games replay identically.
+    static final long TIE_BREAK_SEED = 123456789L;
+    private final Random tieBreak = new Random(TIE_BREAK_SEED);
 
     public BasicNegaMaxPlayer(PlayerColor pc, Evaluator evaluator) {
         super(pc, evaluator);
@@ -46,6 +51,7 @@ public class BasicNegaMaxPlayer extends Player {
         return moveComparator;
     }
 
+    @Override
     public Move getNextMove(Game game) {
         MoveList<Move> moves = game.generateMoves();
         moves.sort(getComparator());
@@ -75,7 +81,7 @@ public class BasicNegaMaxPlayer extends Player {
 
         // There are many values with the same score so randomly pick a value.  By randomly picking a value
         // we don't continue to pick the "first" result.
-        Collections.shuffle(bestMoves);
+        Collections.shuffle(bestMoves, tieBreak);
         Move bestMove = bestMoves.get(0);
         this.bestMoveScore = max;
 

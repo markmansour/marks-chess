@@ -33,6 +33,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("PerformanceTest")
 public class PerftBenchmark {
+    private static final int WARMUP_DEPTH = 4;
+    private static final int EPD_SUITE_DEPTH = 4;
+    private static final long MILLIS_PER_SECOND = 1000;
+
     private static final Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     static final Path JSON = Path.of("perf-results", "perft-bench.json");
@@ -46,12 +50,22 @@ public class PerftBenchmark {
 
     @BeforeAll
     public static void quietLogs() {
-        ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).setLevel(Level.WARN);
+        ch.qos.logback.classic.Logger root = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        previousRootLevel = root.getLevel();
+        root.setLevel(Level.WARN);
+    }
+
+    private static Level previousRootLevel;
+
+    @org.junit.jupiter.api.AfterAll
+    public static void restoreLogs() {
+        // Test classes share a JVM; leaving the root at WARN would silence later classes' INFO output.
+        ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).setLevel(previousRootLevel);
     }
 
     @Test public void measureThroughput() throws IOException {
         // Warm up the JIT before timing anything.
-        new Game(FenString.INITIAL_BOARD).perft(4);
+        new Game(FenString.INITIAL_BOARD).perft(WARMUP_DEPTH);
 
         logger.atWarn().log(String.format("%-14s %12s %8s %14s", "position", "nodes", "ms", "nodes/sec"));
         List<String> metrics = new ArrayList<>();
@@ -63,13 +77,42 @@ public class PerftBenchmark {
 
             assertThat(nodes).as("perft %s", c.name()).isEqualTo(c.expectedNodes());
 
-            long nps = nodes * 1000 / millis;
+            long nps = nodes * MILLIS_PER_SECOND / millis;
             logger.atWarn().log(String.format("%-14s %12d %8d %14d", c.name(), nodes, millis, nps));
             metrics.add(String.format(
                 "  {\"name\": \"perft %s\", \"unit\": \"nodes/sec\", \"value\": %d}", c.name(), nps));
         }
 
+        metrics.add(measureEpdSuite(EPD_SUITE_DEPTH));
+
         writeJson(metrics);
+    }
+
+    /** Whole perftsuite.epd (126 positions) at one depth: a broad throughput signal across many position types. */
+    private String measureEpdSuite(int depth) throws IOException {
+        List<String> fens = new ArrayList<>();
+        long expectedNodes = 0;
+        try (var in = PerftBenchmark.class.getClassLoader().getResourceAsStream("perftsuite.epd")) {
+            assertThat(in).as("perftsuite.epd on the test classpath").isNotNull();
+            for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\\R")) {
+                if (line.isBlank()) continue;
+                String[] fields = line.split(";");
+                fens.add(fields[0].strip());
+                expectedNodes += Long.parseLong(fields[depth].strip().split("\\s+")[1]);
+            }
+        }
+
+        long start = System.nanoTime();
+        long nodes = 0;
+        for (String fen : fens) nodes += new Game(fen).perft(depth);
+        long millis = Math.max(1, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+
+        String name = "epd-suite d" + depth;
+        assertThat(nodes).as("perft %s", name).isEqualTo(expectedNodes);
+
+        long nps = nodes * MILLIS_PER_SECOND / millis;
+        logger.atWarn().log(String.format("%-14s %12d %8d %14d", name, nodes, millis, nps));
+        return String.format("  {\"name\": \"perft %s\", \"unit\": \"nodes/sec\", \"value\": %d}", name, nps);
     }
 
     private void writeJson(List<String> metrics) throws IOException {

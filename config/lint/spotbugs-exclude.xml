@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Each exclusion names the bug pattern and the reason. -->
+<FindBugsFilter>
+    <!-- Bitboards, move tables and caches are shared arrays and objects by design: copying them on
+         every access would cost the search far more than the encapsulation is worth. Listed by class
+         so that new classes are still checked. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2,MS_MUTABLE_ARRAY"/>
+        <Or>
+            <Class name="com.stateofflux.chess.App"/>
+            <Class name="com.stateofflux.chess.model.Board"/>
+            <Class name="com.stateofflux.chess.model.Game"/>
+            <Class name="com.stateofflux.chess.model.MoveList"/>
+            <Class name="com.stateofflux.chess.model.Pgn"/>
+            <Class name="com.stateofflux.chess.model.pieces.KingMoves"/>
+            <Class name="com.stateofflux.chess.model.pieces.KnightMoves"/>
+            <Class name="com.stateofflux.chess.model.pieces.Lines"/>
+            <Class name="com.stateofflux.chess.model.pieces.PawnMoves"/>
+            <Class name="com.stateofflux.chess.model.pieces.Piece"/>
+            <Class name="com.stateofflux.chess.model.player.AlphaBetaPlayerWithTT"/>
+        </Or>
+    </Match>
+    <!-- Finalizer attacks need untrusted subclasses; this is an application, not a library. -->
+    <Match>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+</FindBugsFilter>

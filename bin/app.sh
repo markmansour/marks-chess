@@ -15,4 +15,5 @@ fi
 
 # To package run
 # $ mvn package assembly:single
-bash -c "java -jar $chess_jar $(echo $@)"
+# Serial GC: faster than G1 for this single-threaded engine (tools/elo/jvm-bench.py)
+bash -c "java -XX:+UseSerialGC -jar $chess_jar $(echo $@)"

@@ -35,15 +35,30 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("PerformanceTest")
 public class HashMoveOrderingBenchmark {
+    private static final double PERCENT = 100.0;
+    private static final long MILLIS_PER_SECOND = 1000;
+    private static final long NO_TIMEOUT_MINUTES = 10;
+
     private static final Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     @BeforeAll
     public static void quietLogs() {
-        ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).setLevel(Level.WARN);
+        ch.qos.logback.classic.Logger root = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        previousRootLevel = root.getLevel();
+        root.setLevel(Level.WARN);
+    }
+
+    private static Level previousRootLevel;
+
+    @org.junit.jupiter.api.AfterAll
+    public static void restoreLogs() {
+        // Test classes share a JVM; leaving the root at WARN would silence later classes' INFO output.
+        ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).setLevel(previousRootLevel);
     }
 
     @Test public void recordBaseline() throws IOException {
         String sha = PerfBaseline.gitSha();
+        @SuppressWarnings("PMD.ReplaceSystemPropertyCalls")  // keeps the format of earlier baseline rows
         String jdk = System.getProperty("java.version");
         String timestamp = Instant.now().toString();
 
@@ -61,8 +76,8 @@ public class HashMoveOrderingBenchmark {
             totalOn += on.nodes;
             totalOff += off.nodes;
 
-            double saved = off.nodes == 0 ? 0 : (100.0 * (off.nodes - on.nodes) / off.nodes);
-            long npsOn = on.millis == 0 ? 0 : on.nodes * 1000 / on.millis;
+            double saved = off.nodes == 0 ? 0 : (PERCENT * (off.nodes - on.nodes) / off.nodes);
+            long npsOn = on.millis == 0 ? 0 : on.nodes * MILLIS_PER_SECOND / on.millis;
 
             logger.atWarn().log(String.format("%-10s %5d %12d %12d %7.1f%%", c.name(), c.depth(), on.nodes, off.nodes, saved));
             baseline.append(String.join(",", c.name(), String.valueOf(c.depth()),
@@ -72,7 +87,7 @@ public class HashMoveOrderingBenchmark {
                 String.valueOf(on.millis), String.valueOf(off.millis), String.valueOf(npsOn))).append('\n');
         }
 
-        double totalSaved = totalOff == 0 ? 0 : (100.0 * (totalOff - totalOn) / totalOff);
+        double totalSaved = totalOff == 0 ? 0 : (PERCENT * (totalOff - totalOn) / totalOff);
         logger.atWarn().log(String.format("%-10s %5s %12d %12d %7.1f%%", "TOTAL", "", totalOn, totalOff, totalSaved));
 
         writeBaseline(baseline.toString());
@@ -86,7 +101,7 @@ public class HashMoveOrderingBenchmark {
     private Result search(Case c, boolean hashMoveOrdering) {
         AlphaBetaPlayerWithTT player = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, new PestoEvaluator());
         player.setSearchDepth(c.depth());
-        player.setIncrement(TimeUnit.MINUTES.toNanos(10));   // no timeout: fixed-depth, deterministic
+        player.setIncrement(TimeUnit.MINUTES.toNanos(NO_TIMEOUT_MINUTES));   // no timeout: fixed-depth, deterministic
         player.setHashMoveOrdering(hashMoveOrdering);
 
         long start = System.nanoTime();

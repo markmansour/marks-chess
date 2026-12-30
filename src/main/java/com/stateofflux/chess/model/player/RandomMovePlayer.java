@@ -4,20 +4,21 @@ import com.stateofflux.chess.model.Game;
 import com.stateofflux.chess.model.Move;
 import com.stateofflux.chess.model.MoveList;
 import com.stateofflux.chess.model.PlayerColor;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import java.security.SecureRandom;
+import java.util.Random;
 
 public class RandomMovePlayer extends Player {
-    protected final SecureRandom rand;
+    // Fixed seed: games against this player replay identically. SecureRandom ignores setSeed on
+    // some platforms, so java.util.Random is used.
+    static final long SEED = 123456789L;
 
-    @SuppressFBWarnings("DMI_RANDOM_USED_ONLY_ONCE")
+    protected final Random rand;
+
     public RandomMovePlayer(PlayerColor pc, Evaluator evaluator) {
         super(pc, evaluator);
-        rand = new SecureRandom();
-        rand.setSeed(123456789L);  // for reproducible testing    public RandomMovePlayer(PlayerColor pc, Evaluator evaluator) {
+        rand = new Random(SEED);  // for reproducible testing
     }
 
+    @Override
     public Move getNextMove(Game game) {
         MoveList<Move> moves = game.generateMoves();
         return moves.get(rand.nextInt(moves.size()));
