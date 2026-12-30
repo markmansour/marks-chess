@@ -36,6 +36,7 @@ public abstract class Player {
         return searchDepth;
     }
 
+    @Override
     public String toString() {
         return getClass().getSimpleName() + " (" + color.toString() + ", depth: " + getSearchDepth() + ")";
     }
@@ -53,6 +54,11 @@ public abstract class Player {
     }
 
     public void setIncrement(long increment) {
+        // no-op
+    }
+
+    /** Search with no time limit (only the depth cap applies). */
+    public void setNoDeadline() {
         // no-op
     }
 

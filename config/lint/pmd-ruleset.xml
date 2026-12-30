@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<ruleset name="markschess"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+    <description>Likely bugs and dead code. Run with tools/lint.sh. Each exclusion says why.</description>
+
+    <rule ref="category/java/errorprone.xml">
+        <!-- Hot paths use x = a[i++] and similar on purpose. -->
+        <exclude name="AssignmentInOperand"/>
+        <!-- Board and the move generators call their own setters while building; no subclass overrides them. -->
+        <exclude name="ConstructorCallsOverridableMethod"/>
+        <!-- Clearing references (killers, cached moves) is deliberate state reset. -->
+        <exclude name="NullAssignment"/>
+        <!-- Comparators are never serialised. -->
+        <exclude name="MissingSerialVersionUID"/>
+        <!-- MoveList.delegate() is the accessor for the field of that name. -->
+        <exclude name="AvoidFieldNameMatchingMethodName"/>
+        <!-- UCI output goes through its own named logger, separate from each class's logger. -->
+        <exclude name="MoreThanOneLogger"/>
+        <!-- Aimed at J2EE containers; tests load their EPD files from the test classpath. -->
+        <exclude name="UseProperClassLoader"/>
+    </rule>
+
+    <!-- No literals in if conditions (numbers, strings, chars): name them. Allowed: -1, 0, 1, 2, 0L and 1L,
+         matched by literal text, so this is slightly stricter than Checkstyle MagicNumber (2L or 0.0 are flagged here). -->
+    <rule ref="category/java/errorprone.xml/AvoidLiteralsInIfCondition">
+        <properties>
+            <property name="ignoreMagicNumbers" value="-1,0,1,2,0L,1L"/>
+            <property name="ignoreExpressions" value="false"/>
+        </properties>
+    </rule>
+
+    <rule ref="category/java/bestpractices.xml">
+        <!-- MoveList is the project's own allocation-free list, not a java.util implementation type. -->
+        <exclude name="LooseCoupling"/>
+        <!-- Search and move generation update their parameters in place to avoid copies. -->
+        <exclude name="AvoidReassigningParameters"/>
+        <!-- Argument parsers step the index past an option's value. -->
+        <exclude name="AvoidReassigningLoopVariables"/>
+        <!-- Bitboards and caches are shared arrays by design; copying them would cost the search. -->
+        <exclude name="MethodReturnsInternalArray"/>
+        <exclude name="ArrayIsStoredDirectly"/>
+        <!-- SLF4J parameterised logging is already cheap when the level is off. -->
+        <exclude name="GuardLogStatement"/>
+        <!-- Style preferences, not bugs. -->
+        <exclude name="UseVarargs"/>
+        <exclude name="ForLoopCanBeForeach"/>
+        <exclude name="ForLoopVariableCount"/>
+        <exclude name="OneDeclarationPerLine"/>
+        <exclude name="ImplicitFunctionalInterface"/>
+        <exclude name="OnDemandImport"/>
+        <!-- Assertions document invariants; the condition is the message. -->
+        <exclude name="AssertWithoutMessage"/>
+        <!-- Test style: shared helpers hold the assertions, and suites check many values per test. -->
+        <exclude name="UnitTestShouldIncludeAssert"/>
+        <exclude name="UnitTestContainsTooManyAsserts"/>
+        <exclude name="ControlFlowInTest"/>
+        <exclude name="JUnitJupiterTestShouldBePackagePrivate"/>
+    </rule>
+
+    <rule ref="category/java/multithreading.xml">
+        <!-- The engine searches on one thread; plain HashMap is correct. -->
+        <exclude name="UseConcurrentHashMap"/>
+    </rule>
+</ruleset>

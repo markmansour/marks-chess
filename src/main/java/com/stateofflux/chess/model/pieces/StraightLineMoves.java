@@ -5,8 +5,10 @@ import com.stateofflux.chess.model.Direction;
 
 public abstract class StraightLineMoves extends PieceMoves {
 
-    private static final long[] ROOK_MASKS = new long[64];
-    private static final long[][] ROOK_TABLE = new long[64][4096];
+    private static final int ROOK_TABLE_INDEX_BITS = 12;    // table capacity: a rook has at most 12 relevant blocker squares
+    private static final int BISHOP_TABLE_INDEX_BITS = 10;  // table capacity (a bishop has at most 9 relevant blocker squares)
+    private static final long[] ROOK_MASKS = new long[Board.SQUARES];
+    private static final long[][] ROOK_TABLE = new long[Board.SQUARES][1 << ROOK_TABLE_INDEX_BITS];
     private static final long[] ROOK_MAGIC = new long[]{
         0xa8002c000108020L, 0x6c00049b0002001L, 0x100200010090040L, 0x2480041000800801L, 0x280028004000800L,
         0x900410008040022L, 0x280020001001080L, 0x2880002041000080L, 0xa000800080400034L, 0x4808020004000L,
@@ -32,8 +34,8 @@ public abstract class StraightLineMoves extends PieceMoves {
         11, 10, 10, 10, 10, 10, 10, 11,
         12, 11, 11, 11, 11, 11, 11, 12
     };
-    private static final long[] BISHOP_MASKS = new long[64];
-    private static final long[][] BISHOP_TABLE = new long[64][1024];
+    private static final long[] BISHOP_MASKS = new long[Board.SQUARES];
+    private static final long[][] BISHOP_TABLE = new long[Board.SQUARES][1 << BISHOP_TABLE_INDEX_BITS];
     private static final long[] BISHOP_MAGIC = new long[]{
         0x89a1121896040240L, 0x2004844802002010L, 0x2068080051921000L, 0x62880a0220200808L, 0x4042004000000L,
         0x100822020200011L, 0xc00444222012000aL, 0x28808801216001L, 0x400492088408100L, 0x201c401040c0084L,
@@ -75,7 +77,7 @@ public abstract class StraightLineMoves extends PieceMoves {
     // good
     private static void initializeBishopMasks() {
         long edgeSquares = Board.FILE_A | Board.FILE_H | Board.RANK_1 | Board.RANK_8;
-        for (int location = 0; location < 64; location++) {
+        for (int location = 0; location < Board.SQUARES; location++) {
             BISHOP_MASKS[location] =
                 (Direction.getRay(Direction.UP_LEFT, location) |
                     Direction.getRay(Direction.DOWN_LEFT, location) |
@@ -88,11 +90,11 @@ public abstract class StraightLineMoves extends PieceMoves {
     // good
     private static void initializeBishopMagic() {
         // For all squares
-        for (int location = 0; location < 64; location++) {
+        for (int location = 0; location < Board.SQUARES; location++) {
             // For all possible blockers for this square
             for (int blockerIndex = 0; blockerIndex < (1 << BISHOP_INDEX_BITS[location]); blockerIndex++) {
                 long blockers = getBlockersFromIndex(blockerIndex, BISHOP_MASKS[location]);
-                int key = (int) ((blockers * BISHOP_MAGIC[location]) >>> (64 - BISHOP_INDEX_BITS[location]));
+                int key = (int) ((blockers * BISHOP_MAGIC[location]) >>> (Long.SIZE - BISHOP_INDEX_BITS[location]));
 
                 BISHOP_TABLE[location][key] = calculateBishopMoves(location, blockers);
             }
@@ -133,12 +135,12 @@ public abstract class StraightLineMoves extends PieceMoves {
     // good
     public static long getBishopAttacks(int location, long blockers) {
         blockers &= BISHOP_MASKS[location];
-        int key = (int) ((blockers * BISHOP_MAGIC[location]) >>> (64 - BISHOP_INDEX_BITS[location]));
+        int key = (int) ((blockers * BISHOP_MAGIC[location]) >>> (Long.SIZE - BISHOP_INDEX_BITS[location]));
         return BISHOP_TABLE[location][key];
     }
 
     private static void initializeRookMasks() {
-        for (int square = 0; square < 64; square++) {
+        for (int square = 0; square < Board.SQUARES; square++) {
             ROOK_MASKS[square] =
                 Direction.getRay(Direction.UP, square) & ~Board.RANK_8 |
                     Direction.getRay(Direction.DOWN, square) & ~Board.RANK_1 |
@@ -149,11 +151,11 @@ public abstract class StraightLineMoves extends PieceMoves {
 
     // See article https://essays.jwatzman.org/essays/chess-move-generation-with-magic-bitboards.html
     private static void initializeRookMagic() {
-        for (int location = 0; location < 64; location++) {
+        for (int location = 0; location < Board.SQUARES; location++) {
             // For all possible blockers for this square
             for (int blockerIndex = 0; blockerIndex < (1 << ROOK_INDEX_BITS[location]); blockerIndex++) {
                 long blockers = getBlockersFromIndex(blockerIndex, ROOK_MASKS[location]);
-                int key = (int) ((blockers * ROOK_MAGIC[location]) >>> (64 - ROOK_INDEX_BITS[location]));
+                int key = (int) ((blockers * ROOK_MAGIC[location]) >>> (Long.SIZE - ROOK_INDEX_BITS[location]));
                 ROOK_TABLE[location][key] = StraightLineMoves.calculateRookMoves(location, blockers);
             }
         }
@@ -191,7 +193,7 @@ public abstract class StraightLineMoves extends PieceMoves {
 
     public static long getRookAttacks(int square, long blockers) {
         blockers &= ROOK_MASKS[square];
-        int key = (int) ((blockers * ROOK_MAGIC[square]) >>> (64 - ROOK_INDEX_BITS[square]));
+        int key = (int) ((blockers * ROOK_MAGIC[square]) >>> (Long.SIZE - ROOK_INDEX_BITS[square]));
         return ROOK_TABLE[square][key];
     }
 }

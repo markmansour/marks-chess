@@ -23,6 +23,9 @@ import static org.assertj.core.api.Assertions.fail;
  */
 @Tag("UnitTest")
 public class HashMoveOrderingRegressionTest {
+    private static final int PERCENT = 100;
+    private static final long NO_TIMEOUT_MINUTES = 10;
+
 
     private static final double TOLERANCE = 0.02;   // allow 2% before failing
 
@@ -41,7 +44,7 @@ public class HashMoveOrderingRegressionTest {
             assertThat(actual)
                 .as("'%s' depth %d visited %d nodes; baseline %d (limit %d at +%.0f%%). " +
                         "If this is an intentional change, re-run HashMoveOrderingBenchmark to update the baseline.",
-                    c.name(), c.depth(), actual, expected.nodesOn(), limit, TOLERANCE * 100)
+                    c.name(), c.depth(), actual, expected.nodesOn(), limit, TOLERANCE * PERCENT)
                 .isLessThanOrEqualTo(limit);
         }
     }
@@ -49,7 +52,7 @@ public class HashMoveOrderingRegressionTest {
     private long nodesToDepth(PerfBaseline.Case c) {
         AlphaBetaPlayerWithTT player = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, new PestoEvaluator());
         player.setSearchDepth(c.depth());
-        player.setIncrement(TimeUnit.MINUTES.toNanos(10));   // no timeout: keeps the node count deterministic
+        player.setIncrement(TimeUnit.MINUTES.toNanos(NO_TIMEOUT_MINUTES));   // no timeout: keeps the node count deterministic
         player.getNextMove(new Game(c.fen()));               // hash-move ordering on (default)
         return player.getNodesVisited();
     }
