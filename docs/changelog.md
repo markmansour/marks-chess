@@ -46,6 +46,10 @@ Search
   journal's bit layout, the ray seeds in `Direction`, FEN characters and the castling squares in
   `CastlingHelper` (now aliases of `Square`) are named. No behaviour change: perft and node counts
   are identical.
+* Move generation uses named constants: knight jump offsets by clock direction (built from
+  `RANK_STEP` and `FILE_STEP`) with named board-edge limits, castling squares from `CastlingHelper`,
+  en passant offsets from `DIAGONAL_STEP` and `ANTI_DIAGONAL_STEP`, magic-bitboard table sizes, and
+  `Long.SIZE` for the magic shifts. No behaviour change: perft and node counts are identical.
 
 Tests
 * No skipped tests. `BasicNegaMaxPlayerTest` and
