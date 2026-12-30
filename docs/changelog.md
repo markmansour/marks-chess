@@ -14,6 +14,10 @@ Transposition table
   and the next two table changes together: +3 (95% CI -4 to +10, LOS 80%) over 6,000 games against
   main 80c8498: no strength change, as expected. No losses on time; one connection stall (the
   previous 9,000-game run had two). AWS spot cost about $1.71.
+* The white and black players share one table, so the UCI `Hash` option bounds the engine's total
+  table memory: `Hash` 16 allocated 96 MB before these changes (two 48 MB tables) and 12 MB now.
+  Each search clears the table first and only one player searches at a time, so sharing changes no
+  result.
 
 Search
 * Killer and history move ordering. The main search orders the hash move, then captures and

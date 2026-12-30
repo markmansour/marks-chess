@@ -207,4 +207,13 @@ class AppTest {
         assertThat(black.getTtHashSize()).isEqualTo(ENTRIES_FOR_32_MB);
     }
 
+    @Test public void bothPlayersShareOneTranspositionTable() throws Exception {
+        App app = ttApp();
+        var white = (AlphaBetaPlayerWithTT) app.getWhitePlayer();
+        var black = (AlphaBetaPlayerWithTT) app.getBlackPlayer();
+        assertThat(black.getTranspositionTable()).isSameAs(white.getTranspositionTable());
+        run(app, "setoption name Hash value " + HASH_SECOND_MB + "\nposition startpos\n");
+        assertThat(black.getTranspositionTable()).isSameAs(white.getTranspositionTable());
+        assertThat(white.getTtHashSize()).isEqualTo(ENTRIES_FOR_32_MB);
+    }
 }
