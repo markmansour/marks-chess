@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798664612367,
+  "lastUpdate": 1798664614454,
   "repoUrl": "https://github.com/markmansour/marks-chess",
   "entries": {
     "Perft throughput": [
@@ -1324,6 +1324,45 @@ window.BENCHMARK_DATA = {
           {
             "name": "perft epd-suite d4",
             "value": 21948903,
+            "unit": "nodes/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "119617370+markmansour@users.noreply.github.com",
+            "name": "Mark Mansour",
+            "username": "markmansour"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6b6a5c32d9ef91ddcbaa307dc153ea8234c87aa8",
+          "message": "Merge pull request #85 from markmansour/dependabot/maven/ch.qos.logback-logback-core-1.6.10\n\nBump ch.qos.logback:logback-core from 1.6.8 to 1.6.10",
+          "timestamp": "2026-12-30T13:03:07-08:00",
+          "tree_id": "2b25feff529a232420d3d66243adf4aa65b876c3",
+          "url": "https://github.com/markmansour/marks-chess/commit/6b6a5c32d9ef91ddcbaa307dc153ea8234c87aa8"
+        },
+        "date": 1798664612323,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "perft startpos d5",
+            "value": 16953341,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft kiwipete d4",
+            "value": 24319065,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft epd-suite d4",
+            "value": 23286740,
             "unit": "nodes/sec"
           }
         ]
