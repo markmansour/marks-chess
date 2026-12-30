@@ -3,6 +3,23 @@
 
 ## Unreleased
 
+Transposition table
+* Table entries are sized at their real 24 bytes. Each entry uses three 8-byte arrays but was sized
+  as one, so a table used 3x its requested memory (`Hash` 16: 2,097,152 entries in 48 MB). The entry
+  count is now the largest power of two that fits (16 MB: 524,288 entries in 12 MB), and the table
+  rejects sizes outside 1-4096 MB (the UCI `Hash` option still rounds down to a power of two in
+  1-256 MB). Node counts on the benchmark positions move by under 0.1% (Ruy Lopez depth 8 103,619 ->
+  103,531; kiwipete depth 6 147,046 -> 147,059; midgame depth 7 203,010 -> 203,074), with the same
+  best moves and times. `perf-results/baseline.csv` is re-recorded (startpos +3 nodes). Elo of this
+  and the next two table changes together: +3 (95% CI -4 to +10, LOS 80%) over 6,000 games against
+  main 80c8498: no strength change, as expected. No losses on time; one connection stall (the
+  previous 9,000-game run had two). AWS spot cost about $1.71.
+* The white and black players share one table, so the UCI `Hash` option bounds the engine's total
+  table memory: `Hash` 16 allocated 96 MB before these changes (two 48 MB tables) and 12 MB now.
+  Each search clears the table first and only one player searches at a time, so sharing changes no
+  result.
+* `hashfull` counts occupied slots instead of writes, so it no longer exceeds 1000.
+
 Search
 * Killer and history move ordering. The main search orders the hash move, then captures and
   promotions (MVV-LVA; en passant counts as a pawn capture), then the two killer moves for the ply

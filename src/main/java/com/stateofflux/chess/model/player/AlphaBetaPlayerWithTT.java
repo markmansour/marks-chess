@@ -24,6 +24,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     private static final long DEFAULT_INCREMENT_ALLOCATION = TimeUnit.SECONDS.toNanos(5);
 
     private TranspositionTable tt;
+    private AlphaBetaPlayerWithTT tablePartner;   // shares tt; see shareTableWith
     private int tableHits;
     private final Timer timer;
     private long increment;
@@ -665,6 +666,22 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         logger.atDebug().log("resizing hash to {} mb", hashSize);
         tt = new TranspositionTable(hashSize);
         hashSizeInMb = hashSize;
+        if (tablePartner != null) {
+            tablePartner.tt = tt;
+            tablePartner.hashSizeInMb = hashSize;
+        }
+    }
+
+    /**
+     * Use one transposition table for both players, so the UCI Hash option bounds the engine's total table memory.
+     * Safe because only one player searches at a time and each search clears the table first. Resizing either player
+     * resizes the shared table.
+     */
+    public void shareTableWith(AlphaBetaPlayerWithTT other) {
+        tt = other.tt;
+        hashSizeInMb = other.hashSizeInMb;
+        tablePartner = other;
+        other.tablePartner = this;
     }
 }
 
