@@ -352,14 +352,15 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             principalVariation.clear();
             int terminalScore = game.isChecked() ? -(Evaluator.MATE_VALUE - ply) : DRAW_SCORE;
 
-            xml.atDebug().log("<evaluate player=\"{}\" depth-remaining=\"{}\" alpha=\"{}\" beta=\"{}\" move=\"{}\" score=\"{}\"/>",
-                game.getActivePlayerColor(),
-                depth,
-                alpha,
-                beta,
-                lastMove.toLongSan(),
-                terminalScore
-            );
+            if (xml.isDebugEnabled())   // guard: the arguments (toLongSan) cost time at every node even when debug is off
+                xml.atDebug().log("<evaluate player=\"{}\" depth-remaining=\"{}\" alpha=\"{}\" beta=\"{}\" move=\"{}\" score=\"{}\"/>",
+                    game.getActivePlayerColor(),
+                    depth,
+                    alpha,
+                    beta,
+                    lastMove.toLongSan(),
+                    terminalScore
+                );
 
             return terminalScore;
         }
@@ -378,7 +379,8 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         boolean nodeInCheck = game.isChecked();
         Move[] plyKillers = killers[Math.min(ply, MAX_PLY)];
 
-        xml.atDebug().log("<node depth=\"{}\" move=\"{}\">", depth, lastMove == null ? "no-move-yet" : lastMove.toLongSan());
+        if (xml.isDebugEnabled())   // guard: toLongSan costs time at every node even when debug is off
+            xml.atDebug().log("<node depth=\"{}\" move=\"{}\">", depth, lastMove == null ? "no-move-yet" : lastMove.toLongSan());
 
         for (Move move : moves) {
             game.move(move);
@@ -448,7 +450,8 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         if (useTranspositionTable && !timedOut)
             updateTranspositionTable(game, value, bestMove, alphaOrig, beta, depth, ply);
 
-        xml.atDebug().log("<summary alpha=\"{}\" beta=\"{}\" score= \"{}\" total=\"{}\" pruned=\"{}\" best-move=\"{}\" history=\"{}\"/>", alpha, beta, value, moves.size(), moves.size() - evaluatedCount, bestMove.toLongSan(), principalVariation.stream().map(Move::toLongSan).collect(Collectors.joining(" ")));
+        if (xml.isDebugEnabled())   // guard: formatting the variation costs time at every node even when debug is off
+            xml.atDebug().log("<summary alpha=\"{}\" beta=\"{}\" score= \"{}\" total=\"{}\" pruned=\"{}\" best-move=\"{}\" history=\"{}\"/>", alpha, beta, value, moves.size(), moves.size() - evaluatedCount, bestMove.toLongSan(), principalVariation.stream().map(Move::toLongSan).collect(Collectors.joining(" ")));
         xml.atDebug().log("</node>");
 
         return value;

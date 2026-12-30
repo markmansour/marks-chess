@@ -3,6 +3,13 @@
 
 ## Unreleased
 
+Search speed
+* The search's per-node debug logs are guarded by `isDebugEnabled()`. Their arguments (`toLongSan`,
+  the formatted variation) were built at every node even with debug logging off, about 5% of CPU.
+  Search time 7.35 s -> 6.68 s (-9.2%) on the `jvm-bench` positions (Ruy Lopez depth 11, kiwipete
+  depth 8, midgame depth 10; 14 engines at once on a c8g.4xlarge, mean of 5 rounds); node counts
+  unchanged.
+
 Tooling
 * `tools/elo/jvm-bench.py` compares jars as well as JVM options: a variant's optional third field
   names a jar (`--variant 'label|options|jar'`), and `aws.sh jvm-bench` uploads `BENCH_JARS` for
