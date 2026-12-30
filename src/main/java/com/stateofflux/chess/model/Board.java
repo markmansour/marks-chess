@@ -177,14 +177,12 @@ public class Board {
 
     /** returns locations from 0-63 **/
     public static int[] bitboardToArray(long l) {
-        int bitsSet = Long.bitCount(l);
-        int[] result = new int[bitsSet];
+        int[] result = new int[Long.bitCount(l)];
         int counter = 0;
 
-        for (int i = 0; i < SQUARES && counter < bitsSet; i++) {
-            if ((l & (1L << i)) != 0) {
-                result[counter++] = i;
-            }
+        // Visit only the set bits, lowest first: the same ascending order as a scan of all squares.
+        for (long bits = l; bits != 0; bits &= bits - 1) {
+            result[counter++] = Long.numberOfTrailingZeros(bits);
         }
 
         return result;
@@ -544,8 +542,8 @@ public class Board {
     }
 
     private boolean blackHasOnlyOneMinorPiece() {
-        int knights = getKnightLocations(PlayerColor.BLACK).length;
-        int bishops = getBishopLocations(PlayerColor.BLACK).length;
+        int knights = Long.bitCount(getKnights(PlayerColor.BLACK));
+        int bishops = Long.bitCount(getBishops(PlayerColor.BLACK));
 
         return
             (this.boards[Piece.BLACK_PAWN.getIndex()] == 0) &&
@@ -555,7 +553,7 @@ public class Board {
     }
 
     public boolean blackHasOnlyTwoKnights() {
-        int knights = getKnightLocations(PlayerColor.BLACK).length;
+        int knights = Long.bitCount(getKnights(PlayerColor.BLACK));
 
         return
             (this.boards[Piece.BLACK_PAWN.getIndex()] == 0) &&
@@ -566,11 +564,11 @@ public class Board {
     }
 
     public boolean blackHasAllOriginalPieces() {
-        return getPawnLocations(PlayerColor.BLACK).length == INITIAL_PAWN_COUNT &&
-            getRookLocations(PlayerColor.BLACK).length == 2 &&
-            getKnightLocations(PlayerColor.BLACK).length == 2 &&
-            getBishopLocations(PlayerColor.BLACK).length == 2 &&
-            getQueenLocations(PlayerColor.BLACK).length == 1;
+        return Long.bitCount(getPawns(PlayerColor.BLACK)) == INITIAL_PAWN_COUNT &&
+            Long.bitCount(getRooks(PlayerColor.BLACK)) == 2 &&
+            Long.bitCount(getKnights(PlayerColor.BLACK)) == 2 &&
+            Long.bitCount(getBishops(PlayerColor.BLACK)) == 2 &&
+            Long.bitCount(getQueens(PlayerColor.BLACK)) == 1;
     }
 
     public boolean hasWhiteKingOnly() {
@@ -578,8 +576,8 @@ public class Board {
     }
 
     public boolean whiteHasOnlyOneMinorPiece() {
-        int knights = getKnightLocations(PlayerColor.WHITE).length;
-        int bishops = getBishopLocations(PlayerColor.WHITE).length;
+        int knights = Long.bitCount(getKnights(PlayerColor.WHITE));
+        int bishops = Long.bitCount(getBishops(PlayerColor.WHITE));
 
         return
             (this.boards[Piece.WHITE_PAWN.getIndex()] == 0) &&
@@ -589,15 +587,15 @@ public class Board {
     }
 
     public boolean whiteHasAllOriginalPieces() {
-        return getPawnLocations(PlayerColor.WHITE).length == INITIAL_PAWN_COUNT &&
-            getRookLocations(PlayerColor.WHITE).length == 2 &&
-            getKnightLocations(PlayerColor.WHITE).length == 2 &&
-            getBishopLocations(PlayerColor.WHITE).length == 2 &&
-            getQueenLocations(PlayerColor.WHITE).length == 1;
+        return Long.bitCount(getPawns(PlayerColor.WHITE)) == INITIAL_PAWN_COUNT &&
+            Long.bitCount(getRooks(PlayerColor.WHITE)) == 2 &&
+            Long.bitCount(getKnights(PlayerColor.WHITE)) == 2 &&
+            Long.bitCount(getBishops(PlayerColor.WHITE)) == 2 &&
+            Long.bitCount(getQueens(PlayerColor.WHITE)) == 1;
     }
 
     public boolean whiteHasOnlyTwoKnights() {
-        int knights = getKnightLocations(PlayerColor.WHITE).length;
+        int knights = Long.bitCount(getKnights(PlayerColor.WHITE));
 
         return
             (this.boards[Piece.WHITE_PAWN.getIndex()] == 0) &&
@@ -897,7 +895,8 @@ public class Board {
         long twoStep = ((oneStep & Board.RANK_3) << RANK_STEP) & ~getOccupied();
         int diff = -DOUBLE_RANK_STEP;
 
-        for (int dest : Board.bitboardToArray(twoStep)) {
+        for (long targets = twoStep; targets != 0; targets &= targets - 1) {
+            int dest = Long.numberOfTrailingZeros(targets);
             Move m = new Move(Piece.WHITE_PAWN, dest + diff, dest, Move.NON_CAPTURE);
             long enPassantMask = ((1L << (dest + 1)) | (1L << (dest - 1))) & getBlack();
 
@@ -915,7 +914,8 @@ public class Board {
         long twoStep = ((oneStep & Board.RANK_6) >> RANK_STEP) & ~getOccupied();
         int diff = DOUBLE_RANK_STEP;
 
-        for (int dest : Board.bitboardToArray(twoStep)) {
+        for (long targets = twoStep; targets != 0; targets &= targets - 1) {
+            int dest = Long.numberOfTrailingZeros(targets);
             Move m = new Move(Piece.BLACK_PAWN, dest + diff, dest, Move.NON_CAPTURE);
             long enPassantMask = ((1L << (dest + 1)) | (1L << (dest - 1))) & getWhite();
 
@@ -938,11 +938,13 @@ public class Board {
         long promotions = oneStep & Board.RANK_8;
         oneStep &= ~Board.RANK_8;
 
-        for (int dest : Board.bitboardToArray(oneStep)) {
+        for (long targets = oneStep; targets != 0; targets &= targets - 1) {
+            int dest = Long.numberOfTrailingZeros(targets);
             playerMoves.add(new Move(piece, dest + diff, dest, Move.NON_CAPTURE));
         }
 
-        for (int dest : Board.bitboardToArray(promotions)) {
+        for (long targets = promotions; targets != 0; targets &= targets - 1) {
+            int dest = Long.numberOfTrailingZeros(targets);
             playerMoves.add(new Move(piece, dest + diff, dest, Move.NON_CAPTURE, Piece.WHITE_QUEEN));
             playerMoves.add(new Move(piece, dest + diff, dest, Move.NON_CAPTURE, Piece.WHITE_BISHOP));
             playerMoves.add(new Move(piece, dest + diff, dest, Move.NON_CAPTURE, Piece.WHITE_KNIGHT));
@@ -961,11 +963,13 @@ public class Board {
         long promotions = oneStep & Board.RANK_1;
         oneStep &= ~Board.RANK_1;
 
-        for (int dest : Board.bitboardToArray(oneStep)) {
+        for (long targets = oneStep; targets != 0; targets &= targets - 1) {
+            int dest = Long.numberOfTrailingZeros(targets);
             playerMoves.add(new Move(piece, dest + diff, dest, Move.NON_CAPTURE));
         }
 
-        for (int dest : Board.bitboardToArray(promotions)) {
+        for (long targets = promotions; targets != 0; targets &= targets - 1) {
+            int dest = Long.numberOfTrailingZeros(targets);
             playerMoves.add(new Move(piece, dest + diff, dest, Move.NON_CAPTURE, Piece.BLACK_QUEEN));
             playerMoves.add(new Move(piece, dest + diff, dest, Move.NON_CAPTURE, Piece.BLACK_BISHOP));
             playerMoves.add(new Move(piece, dest + diff, dest, Move.NON_CAPTURE, Piece.BLACK_KNIGHT));
@@ -982,7 +986,8 @@ public class Board {
         boolean hasEnPassantTarget = hasEnPassantTargetFor(PlayerColor.BLACK);
         Piece piece = Piece.BLACK_PAWN;
 
-        for(int i : Board.bitboardToArray(pawns)) {
+        for (long pieces = pawns; pieces != 0; pieces &= pieces - 1) {
+            int i = Long.numberOfTrailingZeros(pieces);
             // capture
             attackBoard = PawnMoves.PAWN_ATTACKS[1][i];
 
@@ -1018,7 +1023,8 @@ public class Board {
         long opponentBoard = getBlack();
         boolean hasEnPassantTarget = hasEnPassantTargetFor(PlayerColor.WHITE);
         Piece piece = Piece.WHITE_PAWN;
-        for(int i : Board.bitboardToArray(pawns)) {
+        for (long pieces = pawns; pieces != 0; pieces &= pieces - 1) {
+            int i = Long.numberOfTrailingZeros(pieces);
             // capture
             attackBoard = PawnMoves.PAWN_ATTACKS[0][i];
 
@@ -1057,14 +1063,16 @@ public class Board {
         Move m;
 
         // King: non capture
-        for (int dest : Board.bitboardToArray(rawMoves.getNonCaptureMoves())) {
+        for (long targets = rawMoves.getNonCaptureMoves(); targets != 0; targets &= targets - 1) {
+            int dest = Long.numberOfTrailingZeros(targets);
             m = new Move(king, kingLocation, dest, Move.NON_CAPTURE);
             addCastling(m);
             playerMoves.add(m);
         }
 
         // King: capture
-        for (int dest : Board.bitboardToArray(rawMoves.getCaptureMoves())) {
+        for (long targets = rawMoves.getCaptureMoves(); targets != 0; targets &= targets - 1) {
+            int dest = Long.numberOfTrailingZeros(targets);
             playerMoves.add(new Move(king, kingLocation, dest, Move.CAPTURE));
         }
     }
@@ -1101,80 +1109,80 @@ public class Board {
     }
 
     public void queenMoves(MoveList<Move> playerMoves, PlayerColor activePlayerColor) {
-        int[] locations;
-        locations = getQueenLocations(activePlayerColor);
-
-        for(int i : locations) {
+        for (long pieces = getQueens(activePlayerColor); pieces != 0; pieces &= pieces - 1) {
+            int i = Long.numberOfTrailingZeros(pieces);
             QueenMoves rawMoves = new QueenMoves(this, i);
             Piece piece = get(i);
 
             // Queen: non capture
-            for (int dest : Board.bitboardToArray(rawMoves.getNonCaptureMoves())) {
+            for (long targets = rawMoves.getNonCaptureMoves(); targets != 0; targets &= targets - 1) {
+                int dest = Long.numberOfTrailingZeros(targets);
                 playerMoves.add(new Move(piece, i, dest, Move.NON_CAPTURE));
             }
 
             // Queen: capture
-            for (int dest : Board.bitboardToArray(rawMoves.getCaptureMoves())) {
+            for (long targets = rawMoves.getCaptureMoves(); targets != 0; targets &= targets - 1) {
+                int dest = Long.numberOfTrailingZeros(targets);
                 playerMoves.add(new Move(piece, i, dest, Move.CAPTURE));
             }
         }
     }
 
     public void bishopMoves(MoveList<Move> playerMoves, PlayerColor activePlayerColor) {
-        int[] locations;
-        locations = getBishopLocations(activePlayerColor);
-
-        for(int i : locations) {
+        for (long pieces = getBishops(activePlayerColor); pieces != 0; pieces &= pieces - 1) {
+            int i = Long.numberOfTrailingZeros(pieces);
             BishopMoves rawMoves = new BishopMoves(this, i);
             Piece piece = get(i);
 
             // Bishop: non capture
-            for (int dest : Board.bitboardToArray(rawMoves.getNonCaptureMoves())) {
+            for (long targets = rawMoves.getNonCaptureMoves(); targets != 0; targets &= targets - 1) {
+                int dest = Long.numberOfTrailingZeros(targets);
                 playerMoves.add(new Move(piece, i, dest, Move.NON_CAPTURE));
             }
 
             // Bishop: capture
-            for (int dest : Board.bitboardToArray(rawMoves.getCaptureMoves())) {
+            for (long targets = rawMoves.getCaptureMoves(); targets != 0; targets &= targets - 1) {
+                int dest = Long.numberOfTrailingZeros(targets);
                 playerMoves.add(new Move(piece, i, dest, Move.CAPTURE));
             }
         }
     }
 
     public void knightMoves(MoveList<Move> playerMoves, PlayerColor activePlayerColor) {
-        int[] locations;
-        locations = getKnightLocations(activePlayerColor);
-
-        for(int i : locations) {
+        for (long pieces = getKnights(activePlayerColor); pieces != 0; pieces &= pieces - 1) {
+            int i = Long.numberOfTrailingZeros(pieces);
             KnightMoves rawMoves = new KnightMoves(this, i);
             Piece piece = get(i);
 
             // Knight: non capture
-            for (int dest : Board.bitboardToArray(rawMoves.getNonCaptureMoves())) {
+            for (long targets = rawMoves.getNonCaptureMoves(); targets != 0; targets &= targets - 1) {
+                int dest = Long.numberOfTrailingZeros(targets);
                 playerMoves.add(new Move(piece, i, dest, Move.NON_CAPTURE));
             }
 
             // Knight: capture
-            for (int dest : Board.bitboardToArray(rawMoves.getCaptureMoves())) {
+            for (long targets = rawMoves.getCaptureMoves(); targets != 0; targets &= targets - 1) {
+                int dest = Long.numberOfTrailingZeros(targets);
                 playerMoves.add(new Move(piece, i, dest, Move.CAPTURE));
             }
         }
     }
 
     public void rookMoves(MoveList<Move> playerMoves, PlayerColor activePlayerColor) {
-        int[] locations;
-        locations = getRookLocations(activePlayerColor);
-
-        for(int i : locations) {
+        for (long pieces = getRooks(activePlayerColor); pieces != 0; pieces &= pieces - 1) {
+            int i = Long.numberOfTrailingZeros(pieces);
             RookMoves rawMoves = new RookMoves(this, i);
             Piece piece = get(i);
 
             // Rook: non capture
-            for (int dest : Board.bitboardToArray(rawMoves.getNonCaptureMoves())) {
+            for (long targets = rawMoves.getNonCaptureMoves(); targets != 0; targets &= targets - 1) {
+                int dest = Long.numberOfTrailingZeros(targets);
                 playerMoves.add(new Move(piece, i, dest, Move.NON_CAPTURE));
             }
 
             // Rook: capture
-            for (int dest : Board.bitboardToArray(rawMoves.getCaptureMoves())) {
+            for (long targets = rawMoves.getCaptureMoves(); targets != 0; targets &= targets - 1) {
+                int dest = Long.numberOfTrailingZeros(targets);
                 playerMoves.add(new Move(piece, i, dest, Move.CAPTURE));
             }
         }

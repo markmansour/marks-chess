@@ -13,6 +13,16 @@ Search speed
   both, instead of once for rooks or bishops and again for queens; five helpers are gone. No
   measurable time change (6.68 s -> 6.65 s, measured together with a castling-check rewrite that was
   then dropped for showing no gain); node counts unchanged.
+* Move generation walks bitboards bit by bit (`Long.numberOfTrailingZeros`) instead of first
+  copying piece and target squares into `int[]` arrays, which were 13% of the search's
+  allocation. The same squares come out in the same ascending order, so move order, node counts
+  and perft are unchanged. Material checks use `Long.bitCount`. Search time 6.65 s -> 6.23 s
+  (-6.3%); -15.2% over all three changes. Elo of the three together: +28 (95% CI +21 to +35) over
+  6,000 games against main 80c8498 at 10+0.1, about $1.69 of AWS spot time. search-speed lost 3
+  games on time (main none; one main connection stall), all in drawn games of 177-372 plies where
+  moves took 0.10-0.12 s against the 0.1 s increment. Locally both builds overrun the time budget
+  by up to ~30 ms in such positions, so the time manager's margin is thin in both; a 3-0 split of
+  three losses has about a 1 in 8 chance if they are equally likely.
 
 Tooling
 * `tools/elo/jvm-bench.py` compares jars as well as JVM options: a variant's optional third field
