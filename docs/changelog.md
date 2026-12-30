@@ -9,6 +9,10 @@ Search speed
   Search time 7.35 s -> 6.68 s (-9.2%) on the `jvm-bench` positions (Ruy Lopez depth 11, kiwipete
   depth 8, midgame depth 10; 14 engines at once on a c8g.4xlarge, mean of 5 rounds); node counts
   unchanged.
+* `Board.locationUnderAttack` computes the rook and bishop attack sets once, with queens joining
+  both, instead of once for rooks or bishops and again for queens; five helpers are gone. No
+  measurable time change (6.68 s -> 6.65 s, measured together with a castling-check rewrite that was
+  then dropped for showing no gain); node counts unchanged.
 
 Tooling
 * `tools/elo/jvm-bench.py` compares jars as well as JVM options: a variant's optional third field

@@ -846,9 +846,11 @@ public class Board {
 
     // --------------------------- piece moves and attacks ---------------------------
     public boolean locationUnderAttack(PlayerColor color, int location) {
-        if(rookCaptures(color, location) != 0) return true;  // can the opposing player capture the king with their rooks?
-        if(bishopCaptures(color, location) != 0) return true;
-        if(queenCaptures(color, location) != 0) return true;
+        // Queens join the rook and bishop checks, so each slider attack set is computed once.
+        long occupied = getOccupied();
+        long queens = getQueens(color);
+        if((StraightLineMoves.getRookAttacks(location, occupied) & (getRooks(color) | queens)) != 0) return true;  // can the opposing player capture the king with their rooks?
+        if((StraightLineMoves.getBishopAttacks(location, occupied) & (getBishops(color) | queens)) != 0) return true;
 
         if((pawnCaptures(color.otherColor(), location) & getPawns(color)) != 0) return true;
         if((knightCaptures(location) & getKnights(color)) != 0) return true;
@@ -1318,33 +1320,6 @@ public class Board {
 
     private static int pawnMoveCount(long destinations, long lastRank) {
         return Long.bitCount(destinations & ~lastRank) + PROMOTION_CHOICES * Long.bitCount(destinations & lastRank);
-    }
-
-    private long rookCaptures(PlayerColor pc, int targetLocation) {
-        long rooks = getRooks(pc);
-        long rooksAttacks = getRookAttacksForSquare(targetLocation);
-        return rooksAttacks & rooks;
-    }
-
-    private long getRookAttacksForSquare(int location) {
-        return StraightLineMoves.getRookAttacks(location, getOccupied()) & ~0L;
-    }
-
-    private long bishopCaptures(PlayerColor pc, int targetLocation) {
-        long bishops = getBishops(pc);
-        long bishopAttacks = getBishopAttacksForSquare(targetLocation);
-        return bishopAttacks & bishops;
-    }
-
-    private long queenCaptures(PlayerColor pc, int targetLocation) {
-        long queens = getQueens(pc);
-        long rooksAttacks = getRookAttacksForSquare(targetLocation);
-        long bishopAttacks = getBishopAttacksForSquare(targetLocation);
-        return (rooksAttacks | bishopAttacks) & queens;
-    }
-
-    private long getBishopAttacksForSquare(int location) {
-        return StraightLineMoves.getBishopAttacks(location, getOccupied()) & ~0L;
     }
 
     private long pawnCaptures(PlayerColor color, int targetLocation) {
