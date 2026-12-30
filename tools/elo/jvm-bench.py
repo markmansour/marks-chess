@@ -6,9 +6,11 @@ searching the benchmark positions to a fixed depth, so every variant does identi
 run in interleaved rounds so drift on the host hits them all alike. Per variant it reports the mean
 and worst per-engine search time, the GC pause total and the largest engine RSS.
 
-  jvm-bench.py JAR [--engines 14] [--rounds 3] [--out DIR] [--variant 'label|jvm options'] ...
+  jvm-bench.py JAR [--engines 14] [--rounds 3] [--out DIR] [--variant 'label|jvm options[|jar]'] ...
 
-Without --variant it runs the default set below. Needs Linux or macOS (RSS via ps).
+Without --variant it runs the default set below. A variant's optional third field names a different jar,
+so the same harness compares builds (e.g. a speed change) as well as JVM options; all variants must
+search the same node counts. Needs Linux or macOS (RSS via ps).
 """
 import argparse, os, re, statistics, subprocess, threading, time
 
@@ -17,6 +19,8 @@ POSITIONS = [
     ("position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", 8),
     ("position fen r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R w KQ - 0 8", 10),
 ]
+
+VARIANT_FIELDS = 3   # label|jvm options|jar
 
 DEFAULT_VARIANTS = [
     "g1|",
@@ -91,16 +95,17 @@ def main():
     ap.add_argument("--out", default="jvm-bench-out")
     ap.add_argument("--variant", action="append")
     a = ap.parse_args()
-    variants = [v.split("|", 1) for v in (a.variant or DEFAULT_VARIANTS)]
+    # label|opts[|jar]: the jar defaults to the positional JAR.
+    variants = [(v.split("|") + [a.jar])[:VARIANT_FIELDS] for v in (a.variant or DEFAULT_VARIANTS)]
     os.makedirs(a.out, exist_ok=True)
     java = subprocess.run(["java", "-version"], capture_output=True, text=True).stderr.splitlines()[0]
     print(f"{java}; {os.cpu_count()} cpus; {a.engines} engines; {a.rounds} rounds", flush=True)
 
-    stats = {label: {"search": [], "worst": [], "gc": [], "rss": []} for label, _ in variants}
+    stats = {label: {"search": [], "worst": [], "gc": [], "rss": []} for label, _, _ in variants}
     expected_nodes = None
     for rnd in range(a.rounds):
-        for label, opts in variants:
-            results, gc = run_variant(a.jar, label, opts, a.engines, a.out, rnd)
+        for label, opts, jar in variants:
+            results, gc = run_variant(jar, label, opts, a.engines, a.out, rnd)
             for r in results:
                 if expected_nodes is None:
                     expected_nodes = r["nodes"]
@@ -116,7 +121,7 @@ def main():
 
     base = statistics.mean(stats[variants[0][0]]["search"])
     print(f"\nsummary (mean over rounds; vs {variants[0][0]})")
-    for label, _ in variants:
+    for label, _, _ in variants:
         s = stats[label]
         m = statistics.mean(s["search"])
         print(f"{label:22s} mean {m:6.2f}s ({(m / base - 1) * 100:+5.1f}%)  worst {max(s['worst']):6.2f}s  "

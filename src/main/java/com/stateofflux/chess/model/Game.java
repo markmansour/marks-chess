@@ -27,7 +27,8 @@ public class Game {
     private static final String KING_SIDE_CASTLE_SAN = "O-O";
     private static final int SPINNING_CLOCK_LIMIT = 4000;
     final static Logger logger = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
-    private static final int MOVE_LIST_CAPACITY = 220;
+    /** Room for any position's moves (the most known is 218), so a list never grows. */
+    public static final int MOVE_LIST_CAPACITY = 220;
     /** The 50-move rule, in halfmoves: a draw once this many pass without a capture or pawn move. */
     public static final int FIFTY_MOVE_RULE_HALFMOVES = 100;
     /** A position can recur no sooner than this many plies later (each side moves out and back). */
@@ -282,14 +283,28 @@ public class Game {
      * This method should not be called as part of the "move" method as it would be too expensive.
      */
     public MoveList<Move> generateMovesFor(PlayerColor playerColor) {
-        MoveList<Move> playerMoves = pseudoLegalMoves(playerColor);
+        return generateMovesInto(new MoveList<>(new ArrayList<>(MOVE_LIST_CAPACITY)), playerColor);
+    }
+
+    /**
+     * Fills {@code out} (cleared first) with the legal moves for the side to move, exactly as
+     * {@link #generateMoves()} returns them. Lets the search reuse one list per ply instead of
+     * allocating one per node.
+     */
+    public MoveList<Move> generateMovesInto(MoveList<Move> out) {
+        return generateMovesInto(out, getActivePlayerColor());
+    }
+
+    private MoveList<Move> generateMovesInto(MoveList<Move> out, PlayerColor playerColor) {
+        out.clear();
+        pseudoLegalMovesInto(out, playerColor);
 
         if (depth > 0)
-            return playerMoves;
+            return out;
 
-        cleanUpMoves(playerMoves, playerColor);
+        cleanUpMoves(out, playerColor);
 
-        return playerMoves;
+        return out;
     }
 
     /**
@@ -297,11 +312,16 @@ public class Game {
      * when not in check. Equal, element for element, to generateMoves() filtered to those moves.
      */
     public MoveList<Move> generateTacticalMoves() {
+        return generateTacticalMovesInto(new MoveList<>(new ArrayList<>(TACTICAL_MOVE_LIST_CAPACITY)));
+    }
+
+    /** Fills {@code out} (cleared first) exactly as {@link #generateTacticalMoves()} returns its moves. */
+    public MoveList<Move> generateTacticalMovesInto(MoveList<Move> out) {
         PlayerColor us = getActivePlayerColor();
-        MoveList<Move> playerMoves = new MoveList<>(new ArrayList<>(TACTICAL_MOVE_LIST_CAPACITY));
-        board.tacticalMoves(playerMoves, us);
-        cleanUpMoves(playerMoves, us);
-        return playerMoves;
+        out.clear();
+        board.tacticalMoves(out, us);
+        cleanUpMoves(out, us);
+        return out;
     }
 
     /**
@@ -362,8 +382,10 @@ public class Game {
     }
 
     public MoveList<Move> pseudoLegalMoves(PlayerColor playerColor) {
-        MoveList<Move> playerMoves = new MoveList<>(new ArrayList<>(MOVE_LIST_CAPACITY));
+        return pseudoLegalMovesInto(new MoveList<>(new ArrayList<>(MOVE_LIST_CAPACITY)), playerColor);
+    }
 
+    private MoveList<Move> pseudoLegalMovesInto(MoveList<Move> playerMoves, PlayerColor playerColor) {
         board.rookMoves(playerMoves, playerColor);
         board.knightMoves(playerMoves, playerColor);
         board.bishopMoves(playerMoves, playerColor);

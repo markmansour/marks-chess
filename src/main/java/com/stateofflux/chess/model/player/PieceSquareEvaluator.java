@@ -103,7 +103,8 @@ public abstract class PieceSquareEvaluator implements Evaluator {
 
 /*
         long kingAttacks = KingMoves.surroundingMoves(b.getKingLocation(getColor()));
-        for(int dest: Board.bitboardToArray(kingAttacks)) {
+        for (long targets = kingAttacks; targets != 0; targets &= targets - 1) {
+            int dest = Long.numberOfTrailingZeros(targets);
             if(b.locationUnderAttack(getColor(), dest)) {
                 bonus += (100 * sideToMove);
             }
