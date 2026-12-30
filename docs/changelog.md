@@ -78,6 +78,10 @@ Tests
   a seeded `java.util.Random`, so games between those players replay identically
   (`AlphaBetaPlayer` still breaks ties at random).
   The `allTests` profile now sets `test.groups`.
+* Model and move-generation tests use named constants: expected bitboards, counts, indices and
+  transposition-table scores, depths and keys are `private static final` constants in each test,
+  kept as independent literals rather than derived from the production constants they check; input
+  squares use `Square`.
 
 Build and tools
 * CI (build, CodeQL, perf) runs on Corretto 27, as the AWS tournament hosts do; the code still

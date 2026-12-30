@@ -10,6 +10,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("UnitTest")
 @SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 class SearchDrawTest {
+    private static final int DRAW_SEARCH_DEPTH = 3;
+
     private static Game play(String fen, String... moves) {
         Game g = new Game(fen);
         for (String m : moves)
@@ -46,7 +48,7 @@ class SearchDrawTest {
     @Test void losingSideRepeats() {
         Game g = play("1n2k3/8/8/8/8/8/8/3QK1N1 b - - 0 1", "b8c6", "g1f3", "c6b8", "f3g1", "b8c6", "g1f3");
         AlphaBetaPlayerWithTT p = new AlphaBetaPlayerWithTT(PlayerColor.BLACK, new PestoEvaluator());
-        p.setSearchDepth(3);
+        p.setSearchDepth(DRAW_SEARCH_DEPTH);
         p.setNoDeadline();
         assertThat(p.getNextMove(g).toLongSan()).isEqualTo("c6b8");
     }
@@ -55,7 +57,7 @@ class SearchDrawTest {
     @Test void winningSideAvoidsRepetition() {
         Game g = play("1n2k3/8/8/8/8/8/8/3QK1N1 w - - 0 1", "g1f3", "b8c6", "f3g1", "c6b8", "g1f3", "b8c6");
         AlphaBetaPlayerWithTT p = new AlphaBetaPlayerWithTT(PlayerColor.WHITE, new PestoEvaluator());
-        p.setSearchDepth(3);
+        p.setSearchDepth(DRAW_SEARCH_DEPTH);
         p.setNoDeadline();
         assertThat(p.getNextMove(g).toLongSan()).isNotEqualTo("f3g1");
     }

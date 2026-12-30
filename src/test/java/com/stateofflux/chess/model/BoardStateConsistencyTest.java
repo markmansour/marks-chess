@@ -20,6 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("UnitTest")
 public class BoardStateConsistencyTest {
+    private static final int LONG_LINE_PLIES = 200;
+    private static final int MIN_LONG_LINE_PLIES = 64;
+
     private static final int DEPTH = 3;
 
     // No perftsuite.epd root has an en passant target, so seed positions that do.
@@ -48,7 +51,7 @@ public class BoardStateConsistencyTest {
         List<String> fens = new ArrayList<>();
         List<Long> keys = new ArrayList<>();
 
-        for (int ply = 0; ply < 200; ply++) {
+        for (int ply = 0; ply < LONG_LINE_PLIES; ply++) {
             MoveList<Move> moves = game.generateMoves();
             if (moves.isEmpty()) break;
             fens.add(game.asFen());
@@ -57,7 +60,7 @@ public class BoardStateConsistencyTest {
             assertThat(game.getBoard().cachesConsistent()).as("caches at ply %d", ply).isTrue();
         }
 
-        assertThat(fens).as("plies played").hasSizeGreaterThan(64);
+        assertThat(fens).as("plies played").hasSizeGreaterThan(MIN_LONG_LINE_PLIES);
 
         for (int ply = fens.size() - 1; ply >= 0; ply--) {
             game.undo();

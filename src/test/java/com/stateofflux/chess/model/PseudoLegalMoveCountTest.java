@@ -17,6 +17,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("UnitTest")
 public class PseudoLegalMoveCountTest {
+    private static final int SUITE_WALK_DEPTH = 3;
+    private static final int START_POSITION_WALK_DEPTH = 4;
+
     private static final List<String> QUIRK_FENS = List.of(
         "4k3/8/8/5p2/4P1P1/8/8/4K3 w - - 0 1",                             // two pawns capture onto one square
         "1n2k3/P1P5/8/8/8/8/8/4K3 w - - 0 1",                              // promotions and promotion-captures onto one square
@@ -36,16 +39,16 @@ public class PseudoLegalMoveCountTest {
     );
 
     @Test public void matchesTheGeneratorsAcrossTheEpdSuite() throws IOException {
-        for (String fen : epdFens()) walk(new Game(fen), 3, fen);
+        for (String fen : epdFens()) walk(new Game(fen), SUITE_WALK_DEPTH, fen);
     }
 
     @Test public void matchesTheGeneratorsOnQuirkyPositions() {
-        for (String fen : QUIRK_FENS) walk(new Game(fen), 3, fen);
+        for (String fen : QUIRK_FENS) walk(new Game(fen), SUITE_WALK_DEPTH, fen);
         for (String fen : MALFORMED_FENS) walk(new Game(fen), 0, fen);
     }
 
     @Test public void matchesTheGeneratorsFromTheStart() {
-        walk(new Game(), 4, "startpos");
+        walk(new Game(), START_POSITION_WALK_DEPTH, "startpos");
     }
 
     /** Black just played f7-f5; the en passant square f6 is White's. Black's e7 and g7 pawns attack it but can't capture there. */

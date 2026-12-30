@@ -17,6 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("UnitTest")
 public class TacticalMovesTest {
+    private static final int WALK_DEPTH = 3;
+
     private static final List<String> TRICKY_FENS = List.of(
         "4k3/8/8/5p2/4P1P1/8/8/4K3 w - - 0 1",                             // two pawns capture onto one square
         "1n2k3/P1P5/8/8/8/8/8/4K3 w - - 0 1",                              // promotions and promotion-captures
@@ -33,11 +35,11 @@ public class TacticalMovesTest {
     );
 
     @Test public void matchesFilteredLegalMovesAcrossTheEpdSuite() throws IOException {
-        for (String fen : epdFens()) walk(new Game(fen), 3, fen);
+        for (String fen : epdFens()) walk(new Game(fen), WALK_DEPTH, fen);
     }
 
     @Test public void matchesFilteredLegalMovesOnTrickyPositions() {
-        for (String fen : TRICKY_FENS) walk(new Game(fen), 3, fen);
+        for (String fen : TRICKY_FENS) walk(new Game(fen), WALK_DEPTH, fen);
     }
 
     private void walk(Game game, int depth, String rootFen) {

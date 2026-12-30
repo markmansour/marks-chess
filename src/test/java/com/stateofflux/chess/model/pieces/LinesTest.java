@@ -10,9 +10,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("UnitTest")
 public class LinesTest {
+    private static final int SQUARE_COUNT = 64;
+    private static final int BOARD_WIDTH = 8;
+    private static final int FILE_MASK = 7;
+    private static final int RANK_SHIFT = 3;
+
     @Test public void tablesMatchStepwiseGeometry() {
-        for (int a = 0; a < 64; a++) {
-            for (int b = 0; b < 64; b++) {
+        for (int a = 0; a < SQUARE_COUNT; a++) {
+            for (int b = 0; b < SQUARE_COUNT; b++) {
                 assertThat(Lines.BETWEEN[a][b]).as("BETWEEN[%d][%d]", a, b).isEqualTo(between(a, b));
                 assertThat(Lines.LINE[a][b]).as("LINE[%d][%d]", a, b).isEqualTo(line(a, b));
             }
@@ -23,7 +28,7 @@ public class LinesTest {
     @SuppressWarnings("PMD.ReturnEmptyCollectionRatherThanNull")  // null means "no shared line"
     private static int[] step(int a, int b) {
         if (a == b) return null;
-        int df = (b & 7) - (a & 7), dr = (b >> 3) - (a >> 3);
+        int df = (b & FILE_MASK) - (a & FILE_MASK), dr = (b >> RANK_SHIFT) - (a >> RANK_SHIFT);
         if (df != 0 && dr != 0 && Math.abs(df) != Math.abs(dr)) return null;
         return new int[] { Integer.signum(df), Integer.signum(dr) };
     }
@@ -32,9 +37,9 @@ public class LinesTest {
         int[] s = step(a, b);
         if (s == null) return 0L;
         long bits = 0L;
-        int f = (a & 7) + s[0], r = (a >> 3) + s[1];
-        while (f + r * 8 != b) {
-            bits |= 1L << (f + r * 8);
+        int f = (a & FILE_MASK) + s[0], r = (a >> RANK_SHIFT) + s[1];
+        while (f + r * BOARD_WIDTH != b) {
+            bits |= 1L << (f + r * BOARD_WIDTH);
             f += s[0];
             r += s[1];
         }
@@ -46,9 +51,9 @@ public class LinesTest {
         if (s == null) return 0L;
         long bits = 1L << a;
         for (int dir = -1; dir <= 1; dir += 2) {
-            int f = (a & 7) + dir * s[0], r = (a >> 3) + dir * s[1];
-            while (f >= 0 && f < 8 && r >= 0 && r < 8) {
-                bits |= 1L << (f + r * 8);
+            int f = (a & FILE_MASK) + dir * s[0], r = (a >> RANK_SHIFT) + dir * s[1];
+            while (f >= 0 && f < BOARD_WIDTH && r >= 0 && r < BOARD_WIDTH) {
+                bits |= 1L << (f + r * BOARD_WIDTH);
                 f += dir * s[0];
                 r += dir * s[1];
             }

@@ -11,6 +11,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @Tag("UnitTest")
 @SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 public class BoardTest {
+    private static final long ONE_RANK_MASK = 255L;
+    private static final int SECOND_RANK_SHIFT = 8;
+    private static final int SEVENTH_RANK_SHIFT = 48;
+    private static final int PIECES_PER_RANK = 8;
+    private static final int TWO_PIECES = 2;
+    private static final int H8_INDEX = 63;
+
     @Test
     public void initialBoardAsFenString() {
         Board b = new Board();
@@ -145,9 +152,9 @@ public class BoardTest {
 
     @Test
     public void testBitboardToArray() {
-        assertThat(Board.bitboardToArray(255L << 8)).hasSize(8);
-        assertThat(Board.bitboardToArray(255L << 48)).hasSize(8);
-        assertThat(Board.bitboardToArray(1L << 57 | 1L << 62)).hasSize(2);
+        assertThat(Board.bitboardToArray(ONE_RANK_MASK << SECOND_RANK_SHIFT)).hasSize(PIECES_PER_RANK);
+        assertThat(Board.bitboardToArray(ONE_RANK_MASK << SEVENTH_RANK_SHIFT)).hasSize(PIECES_PER_RANK);
+        assertThat(Board.bitboardToArray(1L << Square.B8 | 1L << Square.G8)).hasSize(TWO_PIECES);
 //    assertThat(Board.bitboardToArray(Long.MAX_VALUE)).hasSize(64); // debug this later as I'll never have 64 pieces on the board
     }
 
@@ -161,7 +168,7 @@ public class BoardTest {
     @Test
     public void convertH8toIndex() {
         assertThat(FenString.squareToLocation("h8"))
-            .isEqualTo(63);
+            .isEqualTo(H8_INDEX);
     }
 
     @Test

@@ -11,60 +11,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("UnitTest")
 public class TranspositionTableTest {
 
-    // Mate scores are stored relative to the node (so they are reusable from any path) by adjusting
-    // for the ply at store time, and converted back to root-relative at retrieval time.
-    @Test public void winningMateScoreIsAdjustedByPly() {
-        TranspositionTable tt = new TranspositionTable();
-        long key = 123456789L;
-        Move m = new Move(Piece.EMPTY, 0, 0, false);
-        int mateScore = Evaluator.MATE_VALUE - 10;   // winning mate, root-relative at store
-
-        tt.put(key, mateScore, m, TranspositionTable.NodeType.EXACT, 4, 5);   // stored at ply 5
-        TranspositionTable.Entry entry = tt.get(key, 8);                      // retrieved at ply 8
-
-        assertThat(entry.score()).isEqualTo(mateScore + 5 - 8);
-    }
-
-    @Test public void losingMateScoreIsAdjustedByPly() {
-        TranspositionTable tt = new TranspositionTable();
-        long key = 987654321L;
-        Move m = new Move(Piece.EMPTY, 0, 0, false);
-        int mateScore = -(Evaluator.MATE_VALUE - 10);
-
-        tt.put(key, mateScore, m, TranspositionTable.NodeType.EXACT, 4, 5);
-        TranspositionTable.Entry entry = tt.get(key, 8);
-
-        assertThat(entry.score()).isEqualTo(mateScore - 5 + 8);
-    }
-
-    @Test public void nonMateScoreIsNotAdjustedByPly() {
-        TranspositionTable tt = new TranspositionTable();
-        long key = 555L;
-        Move m = new Move(Piece.EMPTY, 0, 0, false);
-
-        tt.put(key, 250, m, TranspositionTable.NodeType.EXACT, 4, 5);
-        assertThat(tt.get(key, 9).score()).isEqualTo(250);
-    }
-    @Test
-    public void basicTT() {
-        TranspositionTable tt = new TranspositionTable();
-        long key = Integer.MAX_VALUE - 5;
-        int score = 10000000;
-        int depth = 3;
-        int ply = 1;
-        Move m = new Move(Piece.EMPTY, 0, 0, false);
-        tt.put(key, score, m, TranspositionTable.NodeType.EXACT, depth, ply);
-
-        TranspositionTable.Entry entry = tt.get(key, ply);
-        assertThat(entry.key()).isEqualTo(key);
-        assertThat(entry.score()).isEqualTo(score);
-        assertThat(entry.depth()).isEqualTo(depth);
-        assertThat(entry.nt()).isEqualTo(TranspositionTable.NodeType.EXACT);
-        // ply test!>
-    }
-
-    @Test public void testWithLargeDataSet() {
-        long[] testData = { -702565069, -651716404, -90772002, 139827217, -818005229, 1941803680, -1748144377, 596276289,
+    private static final long KEY_WINNING = 123456789L;
+    private static final long KEY_LOSING = 987654321L;
+    private static final long KEY_NON_MATE = 555L;
+    private static final long KEY_BASIC = Integer.MAX_VALUE - 5;
+    private static final int MATE_DISTANCE = 10;
+    private static final int STORE_PLY = 5;
+    private static final int PROBE_PLY = 8;
+    private static final int NON_MATE_PLY = 9;
+    private static final int STORE_DEPTH = 4;
+    private static final int NON_MATE_SCORE = 250;
+    private static final int BASIC_SCORE = 10000000;
+    private static final int BASIC_DEPTH = 3;
+    private static final int SCORE_MODULUS = 10000;
+    private static final int DEPTH_MODULUS = 5;
+    private static final long[] TEST_DATA = { -702565069, -651716404, -90772002, 139827217, -818005229, 1941803680, -1748144377, 596276289,
             1921378528, 1368035031, -1425636917, -575780564, 1409290471, 845303300, 1136883922, -1430851484,
             924912986, 92095816, -1065598504, -748528041, 1089599880, -723160118, 598513820, -1833342420,
             -906682537, -1353481056, 1170562732, 879692537, -1717334298, -2107126715, -1800285465, -2019153999,
@@ -83,23 +44,77 @@ public class TranspositionTableTest {
             -1510841015, -1047551057, 1756701190, -1429453207, -391100556, 1575039684, -597592416, -427242900,
             1458115053, -1658987226, -1870818275, 1265802426, 784056402, 398561731, -137806895, -325193710 };
 
+
+    // Mate scores are stored relative to the node (so they are reusable from any path) by adjusting
+    // for the ply at store time, and converted back to root-relative at retrieval time.
+    @Test public void winningMateScoreIsAdjustedByPly() {
+        TranspositionTable tt = new TranspositionTable();
+        long key = KEY_WINNING;
+        Move m = new Move(Piece.EMPTY, 0, 0, false);
+        int mateScore = Evaluator.MATE_VALUE - MATE_DISTANCE;   // winning mate, root-relative at store
+
+        tt.put(key, mateScore, m, TranspositionTable.NodeType.EXACT, STORE_DEPTH, STORE_PLY);   // stored at ply 5
+        TranspositionTable.Entry entry = tt.get(key, PROBE_PLY);                      // retrieved at ply 8
+
+        assertThat(entry.score()).isEqualTo(mateScore + STORE_PLY - PROBE_PLY);
+    }
+
+    @Test public void losingMateScoreIsAdjustedByPly() {
+        TranspositionTable tt = new TranspositionTable();
+        long key = KEY_LOSING;
+        Move m = new Move(Piece.EMPTY, 0, 0, false);
+        int mateScore = -(Evaluator.MATE_VALUE - MATE_DISTANCE);
+
+        tt.put(key, mateScore, m, TranspositionTable.NodeType.EXACT, STORE_DEPTH, STORE_PLY);
+        TranspositionTable.Entry entry = tt.get(key, PROBE_PLY);
+
+        assertThat(entry.score()).isEqualTo(mateScore - STORE_PLY + PROBE_PLY);
+    }
+
+    @Test public void nonMateScoreIsNotAdjustedByPly() {
+        TranspositionTable tt = new TranspositionTable();
+        long key = KEY_NON_MATE;
+        Move m = new Move(Piece.EMPTY, 0, 0, false);
+
+        tt.put(key, NON_MATE_SCORE, m, TranspositionTable.NodeType.EXACT, STORE_DEPTH, STORE_PLY);
+        assertThat(tt.get(key, NON_MATE_PLY).score()).isEqualTo(NON_MATE_SCORE);
+    }
+    @Test
+    public void basicTT() {
+        TranspositionTable tt = new TranspositionTable();
+        long key = KEY_BASIC;
+        int score = BASIC_SCORE;
+        int depth = BASIC_DEPTH;
+        int ply = 1;
+        Move m = new Move(Piece.EMPTY, 0, 0, false);
+        tt.put(key, score, m, TranspositionTable.NodeType.EXACT, depth, ply);
+
+        TranspositionTable.Entry entry = tt.get(key, ply);
+        assertThat(entry.key()).isEqualTo(key);
+        assertThat(entry.score()).isEqualTo(score);
+        assertThat(entry.depth()).isEqualTo(depth);
+        assertThat(entry.nt()).isEqualTo(TranspositionTable.NodeType.EXACT);
+        // ply test!>
+    }
+
+    @Test public void testWithLargeDataSet() {
         Move m = new Move(Piece.EMPTY, 0, 0, false);
         TranspositionTable tt = new TranspositionTable();
 
-        for(var key : testData) {
-            tt.put(key, ((int) Math.abs(key)) % 10000, m, TranspositionTable.NodeType.EXACT, ((int) Math.abs(key)) % 5, 1);
+        for(var key : TEST_DATA) {
+            tt.put(key, ((int) Math.abs(key)) % SCORE_MODULUS, m, TranspositionTable.NodeType.EXACT, ((int) Math.abs(key)) % DEPTH_MODULUS, 1);
         }
 
-        for(var key: testData) {
+        for(var key: TEST_DATA) {
             TranspositionTable.Entry entry = tt.get(key, 1);
             assertThat(entry.key()).isEqualTo(key);
-            assertThat(entry.score()).isEqualTo(((int) Math.abs(key)) % 10000);
-            assertThat(entry.depth()).isEqualTo(((int) Math.abs(key)) % 5);
+            assertThat(entry.score()).isEqualTo(((int) Math.abs(key)) % SCORE_MODULUS);
+            assertThat(entry.depth()).isEqualTo(((int) Math.abs(key)) % DEPTH_MODULUS);
             assertThat(entry.nt()).isEqualTo(TranspositionTable.NodeType.EXACT);
         }
 
         tt.clear();
-        for(var key: testData) {
+        for(var key: TEST_DATA) {
             assertThat(tt.get(key, 1)).isNull();
         }
     }
