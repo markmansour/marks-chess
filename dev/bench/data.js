@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798621590899,
+  "lastUpdate": 1798663768055,
   "repoUrl": "https://github.com/markmansour/marks-chess",
   "entries": {
     "Perft throughput": [
@@ -1090,6 +1090,45 @@ window.BENCHMARK_DATA = {
           {
             "name": "perft epd-suite d4",
             "value": 22147715,
+            "unit": "nodes/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "119617370+markmansour@users.noreply.github.com",
+            "name": "Mark Mansour",
+            "username": "markmansour"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b91501e0e416bb0da0bdad13b9bddc703221c2e1",
+          "message": "Merge pull request #87 from markmansour/tt-memory\n\nTransposition table: real entry size, one shared table, hashfull",
+          "timestamp": "2026-12-30T12:49:00-08:00",
+          "tree_id": "3f5fd21248c97a933aa3c3c72c67712641955050",
+          "url": "https://github.com/markmansour/marks-chess/commit/b91501e0e416bb0da0bdad13b9bddc703221c2e1"
+        },
+        "date": 1798663767378,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "perft startpos d5",
+            "value": 9950120,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft kiwipete d4",
+            "value": 16882657,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft epd-suite d4",
+            "value": 23154429,
             "unit": "nodes/sec"
           }
         ]
