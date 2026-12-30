@@ -100,6 +100,14 @@ Build and tools
 * Fixed what Checkstyle, PMD and SpotBugs found: missing `@Override`, switches without defaults,
   literal-first string comparisons, locale-free `toLowerCase` in UCI output, enum comparison with
   `==`, and default-charset byte conversions in tests.
+* `tools/lint.sh` runs Checkstyle, PMD (main and test code) and SpotBugs (medium priority and up)
+  through the Maven profile `lint`; any enabled finding fails. A separate CI workflow (`lint.yml`)
+  runs it on pushes to `main` and on pull requests targeting `main`. Rules live in `config/lint/`, aimed at bugs rather than
+  formatting, with a reason beside each excluded rule. Checkstyle enforces named constants
+  (`MagicNumber`, main and test code, no exclusions; -1, 0, 1 and 2 allowed) and bans `@Disabled`
+  and assumptions; PMD bans number, string and char literals in `if` conditions (allowing -1,
+  0, 1, 2, 0L and 1L by literal text, so `2L` or `0.0` are flagged). PMD runs 7.31 with a newer ASM so it can
+  read JDK 27 classes.
 
 Elo
 * Search changes: 9,000-game round robin at 10+0.1 on AWS (anchored to Stockfish 19 at UCI_Elo
