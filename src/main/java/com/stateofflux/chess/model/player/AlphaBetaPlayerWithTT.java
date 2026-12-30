@@ -8,7 +8,6 @@ import org.slf4j.MDC;
 import java.lang.invoke.MethodHandles;
 import com.stateofflux.chess.model.pieces.Piece;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
@@ -74,6 +73,9 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     private static final int KILLERS_PER_PLY = 2;
     private final Move[][] killers = new Move[MAX_PLY + 1][KILLERS_PER_PLY];
     private final int[][][] history = new int[SIDES][SQUARES][SQUARES];
+    // Per-ply scratch for sorting moves by score, so ordering allocates nothing at a node.
+    private final Move[][] sortMoves = new Move[MAX_PLY + 1][Game.MOVE_LIST_CAPACITY];
+    private final int[][] sortScores = new int[MAX_PLY + 1][Game.MOVE_LIST_CAPACITY];
 
     // One reusable move list per ply, shared by alphaBeta and quiesce. A node's list stays live while
     // its children run, but children only use deeper plies, and quiesce at a node's own ply runs
@@ -525,7 +527,15 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             return evaluate(game, ply);
 
         int epTarget = game.getBoard().getEnPassantTarget();
-        moves.sort(Comparator.comparingInt((Move m) -> -quiescenceOrder(m, epTarget)));
+        int n = moves.size();
+        Move[] ms = sortMovesFor(ply, n);
+        int[] scores = sortScoresFor(ply, n);
+        for (int i = 0; i < n; i++) {
+            Move m = moves.get(i);
+            ms[i] = m;
+            scores[i] = quiescenceOrder(m, epTarget);
+        }
+        sortByScore(moves, ms, scores, n);
 
         for (Move move : moves) {
             game.move(move);
@@ -576,8 +586,8 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
      */
     void orderMoves(MoveList<Move> moves, Move hashMove, int ply, int side) {
         int n = moves.size();
-        Move[] ms = new Move[n];
-        int[] scores = new int[n];
+        Move[] ms = sortMovesFor(ply, n);
+        int[] scores = sortScoresFor(ply, n);
         Move[] plyKillers = killers[Math.min(ply, MAX_PLY)];
         for (int i = 0; i < n; i++) {
             Move m = moves.get(i);
@@ -588,6 +598,11 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             else if (sameMove(m, plyKillers[1])) scores[i] = KILLER_SCORE;
             else scores[i] = history[side][m.getFrom()][m.getTo()];
         }
+        sortByScore(moves, ms, scores, n);
+    }
+
+    /** Sorts the first n moves by score, writing them back to the list. Stable: equal scores keep generation order. */
+    private static void sortByScore(MoveList<Move> moves, Move[] ms, int[] scores, int n) {
         // Insertion sort, descending and stable: lists are short.
         for (int i = 1; i < n; i++) {
             Move m = ms[i];
@@ -603,6 +618,15 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
         }
         for (int i = 0; i < n; i++)
             moves.set(i, ms[i]);
+    }
+
+    /** This ply's scratch moves; a fresh array beyond MAX_PLY or for a list longer than the scratch (neither happens in practice). */
+    private Move[] sortMovesFor(int ply, int n) {
+        return ply <= MAX_PLY && n <= Game.MOVE_LIST_CAPACITY ? sortMoves[ply] : new Move[n];
+    }
+
+    private int[] sortScoresFor(int ply, int n) {
+        return ply <= MAX_PLY && n <= Game.MOVE_LIST_CAPACITY ? sortScores[ply] : new int[n];
     }
 
     /**

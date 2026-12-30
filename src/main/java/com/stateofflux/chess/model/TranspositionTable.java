@@ -64,6 +64,9 @@ public class TranspositionTable {
         EXACT, LOWER_BOUND, UPPER_BOUND
     }
 
+    // values() returns a fresh copy on every call; buildEntry decodes a node type on every table hit.
+    private static final NodeType[] NODE_TYPES = NodeType.values();
+
     public TranspositionTable() {
         this(DEFAULT_HASH_SIZE_IN_MB);
     }
@@ -188,7 +191,7 @@ public class TranspositionTable {
     private Entry buildEntry(long key, long data, long moveData, int ply){
         int score = ((int) ((data >> SCORE_SHIFT) & SCORE_MASK));
         int depth = ((int) ((data >> DEPTH_SHIFT) & DEPTH_MASK));
-        NodeType nodeType = NodeType.values()[(int) (data & NODE_TYPE_MASK)];
+        NodeType nodeType = NODE_TYPES[(int) (data & NODE_TYPE_MASK)];
 
         int newScore;
         if(score >= IS_MATE_SCORE)
