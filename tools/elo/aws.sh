@@ -14,7 +14,8 @@
 #   INSTANCES (default 5), ROUNDS (total, split evenly, rounded up per instance), CONCURRENCY (per instance, default 7),
 #   TC, ANCHOR_ELO, SEED (instance n uses SEED+n), INSTANCE_TYPE (default c8g.4xlarge), MAX_HOURS,
 #   ENGINES_DIR (default $ELO_HOME/engines; uploaded as the remote engines directory).
-#   jvm-bench: JAR (engine fat jar, required), BENCH_ARGS (extra jvm-bench.py arguments),
+#   jvm-bench: JAR (engine fat jar, required), BENCH_ARGS (extra jvm-bench.py arguments), BENCH_JARS
+#   (more jars to compare, named in --variant label|opts|jars/<parent dir>/e.jar),
 #   JVM_BENCH_MAX_MINUTES (self-terminate deadline, default 20). It runs on Amazon Linux 2023.
 #
 # Cost guard: every instance shuts itself down (and terminates) after MAX_HOURS (default 8), even if
@@ -190,6 +191,18 @@ fetch() {
 # Launch one instance, run jvm-bench.py on JAR under tournament-like load, fetch the results, terminate.
 jvm_bench() {
   [ -f "${JAR:-}" ] || { echo "set JAR to the engine fat jar" >&2; exit 1; }
+  # BENCH_JARS: space-separated jar paths, each uploaded as jars/<parent dir name>/e.jar. Paths may not
+  # contain spaces; parent names must be distinct and safe to use in a remote shell command.
+  local -a bench_jars=()
+  local seen=" " j name
+  read -r -a bench_jars <<< "${BENCH_JARS:-}"
+  for j in ${bench_jars[@]+"${bench_jars[@]}"}; do
+    [ -f "$j" ] || { echo "BENCH_JARS: no such file: $j" >&2; exit 1; }
+    name=$(basename "$(dirname "$j")")
+    [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || { echo "BENCH_JARS: parent directory name must match [A-Za-z0-9._-]+: $j" >&2; exit 1; }
+    [[ $seen == *" $name "* ]] && { echo "BENCH_JARS: two jars share the parent directory name $name" >&2; exit 1; }
+    seen+="$name "
+  done
   [ -s "$STATE" ] && { echo "instances recorded in $STATE; stop them first" >&2; exit 1; }
   [[ $JVM_BENCH_MAX_MINUTES =~ ^[1-9][0-9]*$ ]] || { echo "JVM_BENCH_MAX_MINUTES must be a positive integer" >&2; exit 1; }
   SSH_USER=ec2-user
@@ -217,6 +230,13 @@ jvm_bench() {
   retry on_script "$h" "$TOOLS/jvm-bench-bootstrap.sh"   # installs rsync, so it runs before the uploads
   retry rsync -az -e "ssh ${SSH_OPTS[*]}" "$TOOLS"/jvm-bench.py "$SSH_USER@$h:elo/"
   retry rsync -az -e "ssh ${SSH_OPTS[*]}" "$JAR" "$SSH_USER@$h:elo/engine.jar"
+  # BENCH_JARS: extra jars to compare (each uploaded as jars/<name>/e.jar, keyed by its parent directory);
+  # name them in BENCH_ARGS variants, e.g. --variant 'fast|-XX:+UseSerialGC|jars/fast/e.jar'.
+  for j in ${bench_jars[@]+"${bench_jars[@]}"}; do
+    name=$(basename "$(dirname "$j")")
+    retry on "$h" "mkdir -p 'elo/jars/$name'"
+    retry rsync -az -e "ssh ${SSH_OPTS[*]}" "$j" "$SSH_USER@$h:elo/jars/$name/e.jar"
+  done
   # pipefail: a failed benchmark (e.g. node counts differ) must fail this step, not hide behind tee.
   # Keep its status and fetch whatever it wrote first: the EXIT trap deletes the instance and its logs.
   local status=0

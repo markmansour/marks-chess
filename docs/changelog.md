@@ -3,6 +3,13 @@
 
 ## Unreleased
 
+Tooling
+* `tools/elo/jvm-bench.py` compares jars as well as JVM options: a variant's optional third field
+  names a jar (`--variant 'label|options|jar'`), and `aws.sh jvm-bench` uploads `BENCH_JARS` for
+  it (each as `jars/<parent dir>/e.jar`; names must be distinct and match `[A-Za-z0-9._-]+`). All
+  variants must search the same node counts, so it times speed changes on a quiet instance (local
+  timings swing about 15% under load).
+
 Search
 * Killer and history move ordering. The main search orders the hash move, then captures and
   promotions (MVV-LVA; en passant counts as a pawn capture), then the two killer moves for the ply
