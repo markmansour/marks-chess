@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798680675866,
+  "lastUpdate": 1798691556628,
   "repoUrl": "https://github.com/markmansour/marks-chess",
   "entries": {
     "Perft throughput": [
@@ -1441,6 +1441,45 @@ window.BENCHMARK_DATA = {
           {
             "name": "perft epd-suite d4",
             "value": 22556345,
+            "unit": "nodes/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "119617370+markmansour@users.noreply.github.com",
+            "name": "Mark Mansour",
+            "username": "markmansour"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "de852e1a358237f346fa3c8ffb12a81bd00b255d",
+          "message": "Merge pull request #91 from markmansour/ci/dependabot-automerge\n\nRun Dependabot auto-merge on pull_request; merge, don't squash",
+          "timestamp": "2026-12-30T20:32:14-08:00",
+          "tree_id": "efdc37f5205057306c0fca9c666fb7374b097f83",
+          "url": "https://github.com/markmansour/marks-chess/commit/de852e1a358237f346fa3c8ffb12a81bd00b255d"
+        },
+        "date": 1798691556071,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "perft startpos d5",
+            "value": 15017311,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft kiwipete d4",
+            "value": 16882657,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft epd-suite d4",
+            "value": 23375791,
             "unit": "nodes/sec"
           }
         ]
