@@ -12,7 +12,7 @@
 #
 # Build engines first with build-engines.sh. Settings come from the environment:
 #   INSTANCES (default 5), ROUNDS (total, split evenly, rounded up per instance), CONCURRENCY (per instance, default 7),
-#   TC, ANCHOR_ELO, SEED (instance n uses SEED+n), INSTANCE_TYPE (default c8g.4xlarge), MAX_HOURS,
+#   TC, ANCHOR_ELO, SEED (instance n uses SEED+n), INSTANCE_TYPE (default c8g.4xlarge), MAX_HOURS, TRACE,
 #   ENGINES_DIR (default $ELO_HOME/engines; uploaded as the remote engines directory).
 #   jvm-bench: JAR (engine fat jar, required), BENCH_ARGS (extra jvm-bench.py arguments), BENCH_JARS
 #   (more jars to compare, named in --variant label|opts|jars/<parent dir>/e.jar),
@@ -100,7 +100,7 @@ provision() {
   retry on "$h" "sudo bash elo/remote-bootstrap.sh"   # skips anything already installed
   # Start once: a retry after a dropped connection must not launch a second tournament.
   retry on "$h" "cd elo && { [ -e run/settings.txt ] || ELO_HOME=\$HOME/elo OUT=\$HOME/elo/run TC='${TC:-10+0.1}' \
-           ROUNDS='$rounds' SEED='$seed' CONCURRENCY='${CONCURRENCY:-7}' ANCHOR_ELO='${ANCHOR_ELO:-1320}' \
+           ROUNDS='$rounds' SEED='$seed' CONCURRENCY='${CONCURRENCY:-7}' ANCHOR_ELO='${ANCHOR_ELO:-1320}' TRACE='${TRACE:-0}' \
            nohup ./tournament.sh > run.out 2>&1 < /dev/null & }; sleep 2; [ -e run/settings.txt ]"
   echo "instance $n ($id, $h): $rounds rounds, seed $seed"
 }
@@ -167,7 +167,7 @@ status() {
     h=$(host_of "$id")
     printf 'instance %d (%s): ' "$n" "$id"
     on "$h" 'f=elo/run/cutechess.log; printf "%s games, %s losses on time%s\n" \
-             "$(grep -c "Finished game" $f 2>/dev/null || true)" "$(grep -c "loses on time" $f 2>/dev/null || true)" \
+             "$(grep -c "Finished game" $f 2>/dev/null || true)" "$(grep -c "^Finished game.*loses on time" $f 2>/dev/null || true)" \
              "$([ -f elo/run/DONE ] && echo ", DONE")"' || echo "unreachable"
   done
 }

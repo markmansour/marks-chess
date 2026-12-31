@@ -10,6 +10,8 @@
 #   ANCHOR_ELO   Stockfish UCI_Elo                   (default 1320, Stockfish's minimum; "none" for no anchor)
 #   OUT          results directory                   (default $ELO_HOME/runs/<timestamp>)
 #   SEED         opening-order seed, for reproducible runs (default: random, recorded in settings.txt)
+#   TRACE        1: also write $OUT/trace.log, cutechess's timestamped protocol trace cut to go, bestmove,
+#                isready and readyok, and $OUT/vmstat.log, host CPU and memory every 5 s (default 0)
 #
 # An engine directory may hold a "tc" file to override TC for that engine (time-odds matches).
 set -euo pipefail
@@ -22,6 +24,8 @@ ROUNDS=${ROUNDS:-56}
 CONCURRENCY=${CONCURRENCY:-2}
 ANCHOR_ELO=${ANCHOR_ELO:-1320}
 OUT=${OUT:-$ELO_HOME/runs/$(date +%Y%m%d-%H%M%S)}
+TRACE=${TRACE:-0}
+VMSTAT_INTERVAL_S=5
 STOCKFISH=${STOCKFISH:-stockfish}
 SEED=${SEED:-$(( (RANDOM << 15) | RANDOM ))}
 
@@ -52,13 +56,30 @@ java=$(java -version 2>&1 | head -1)
 stockfish=$("$STOCKFISH" quit 2>/dev/null | head -1)
 EOF
 
+debug=()
+vmstat_pid=
+stop_vmstat() { if [ -n "$vmstat_pid" ]; then kill "$vmstat_pid" 2>/dev/null || true; fi; }
+trap stop_vmstat EXIT   # also when cutechess fails and set -e ends the script
+if [ "$TRACE" = 1 ]; then
+  debug=(-debug)
+  if command -v vmstat > /dev/null; then
+    vmstat -t "$VMSTAT_INTERVAL_S" > "$OUT/vmstat.log" &
+    vmstat_pid=$!
+  fi
+fi
+
+# With -debug, cutechess writes every protocol line ("<ms> >engine(n): ..." or "<ms> <engine(n): ...") to stdout.
+# Those go to trace.log, cut to the lines that time a move or a ping; everything else stays in cutechess.log.
 cutechess-cli "${args[@]}" \
   -each proto=uci timemargin=200 restart=off \
   -tournament round-robin \
   -openings "file=$BOOK" format=pgn order=random -repeat \
   -games 2 -rounds "$ROUNDS" -concurrency "$CONCURRENCY" -recover -maxmoves 200 -srand "$SEED" \
-  -ratinginterval 50 \
-  -pgnout "$OUT/games.pgn" > "$OUT/cutechess.log" 2>&1
+  -ratinginterval 50 ${debug[@]+"${debug[@]}"} \
+  -pgnout "$OUT/games.pgn" 2>&1 \
+  | awk -v trace="$OUT/trace.log" '
+      /^[0-9]+ [<>]/ { if ($0 ~ /: (go|bestmove|isready|readyok)/) { print > trace; fflush(trace) } next }
+      { print; fflush() }' > "$OUT/cutechess.log"   # flushed per line: status and mid-run fetches see the latest
 
 touch "$OUT/DONE"
 echo "$OUT"

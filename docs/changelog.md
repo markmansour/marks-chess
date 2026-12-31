@@ -32,6 +32,12 @@ Search speed
   games can resolve.
 
 Tooling
+* `tournament.sh` (and `aws.sh`) take `TRACE=1`: cutechess's timestamped protocol trace, cut to `go`,
+  `bestmove`, `isready` and `readyok`, goes to `trace.log`, and `vmstat` samples the host every 5 s into
+  `vmstat.log`. Matching `go` and `bestmove` lines give each move's latency as cutechess measures it.
+* `rate.sh` overcounted failures: cutechess's end-of-match summary repeats each reason
+  (`"Loss: White loses on time": 1`, `"Win: White loses on time": 1`), so one time loss showed as
+  three. It now skips those summary lines, and `aws.sh status` counts only finished games lost on time.
 * `tools/elo/jvm-bench.py` compares jars as well as JVM options: a variant's optional third field
   names a jar (`--variant 'label|options|jar'`), and `aws.sh jvm-bench` uploads `BENCH_JARS` for
   it (each as `jars/<parent dir>/e.jar`; names must be distinct and match `[A-Za-z0-9._-]+`). All
