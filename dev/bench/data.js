@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798676557990,
+  "lastUpdate": 1798680675866,
   "repoUrl": "https://github.com/markmansour/marks-chess",
   "entries": {
     "Perft throughput": [
@@ -1402,6 +1402,45 @@ window.BENCHMARK_DATA = {
           {
             "name": "perft epd-suite d4",
             "value": 18954324,
+            "unit": "nodes/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "119617370+markmansour@users.noreply.github.com",
+            "name": "Mark Mansour",
+            "username": "markmansour"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d18aab5cdd07ac859a69dc97864aca7b9a0d6748",
+          "message": "Merge pull request #89 from markmansour/perf/search-speed-2\n\nSort moves into per-ply scratch arrays; cache NodeType values",
+          "timestamp": "2026-12-30T17:30:46-08:00",
+          "tree_id": "29bf246f0a6ca223ebf2ee3b13bbe7d0fce566f3",
+          "url": "https://github.com/markmansour/marks-chess/commit/d18aab5cdd07ac859a69dc97864aca7b9a0d6748"
+        },
+        "date": 1798680675047,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "perft startpos d5",
+            "value": 10812464,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft kiwipete d4",
+            "value": 12456106,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft epd-suite d4",
+            "value": 22556345,
             "unit": "nodes/sec"
           }
         ]
