@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798664614454,
+  "lastUpdate": 1798676557990,
   "repoUrl": "https://github.com/markmansour/marks-chess",
   "entries": {
     "Perft throughput": [
@@ -1363,6 +1363,45 @@ window.BENCHMARK_DATA = {
           {
             "name": "perft epd-suite d4",
             "value": 23286740,
+            "unit": "nodes/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "119617370+markmansour@users.noreply.github.com",
+            "name": "Mark Mansour",
+            "username": "markmansour"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1e8365cd1ac498b6038b6b69cb0a6c1972d33beb",
+          "message": "Merge pull request #90 from markmansour/uci-robustness\n\nUCI robustness: stop promptly at the deadline; print each UCI line once",
+          "timestamp": "2026-12-30T16:22:10-08:00",
+          "tree_id": "96aed83d01cdaa2aa4750da4483733543d7e90fc",
+          "url": "https://github.com/markmansour/marks-chess/commit/1e8365cd1ac498b6038b6b69cb0a6c1972d33beb"
+        },
+        "date": 1798676557225,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "perft startpos d5",
+            "value": 13783594,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft kiwipete d4",
+            "value": 17763491,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft epd-suite d4",
+            "value": 18954324,
             "unit": "nodes/sec"
           }
         ]
