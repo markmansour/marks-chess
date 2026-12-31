@@ -1,7 +1,10 @@
 package com.stateofflux.chess.model;
 
+import com.stateofflux.chess.model.pieces.Piece;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
+
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -84,6 +87,31 @@ class MoveComparatorTest {
             "e5f6", // pawn to rook - same victim strength, but pawn is least valuable aggressor
             "c5c6"  // queen to rook
         );
+    }
+
+    // The lookup tables must hold what the formula gives: each piece's value, and KING_VALUE / value as
+    // the attacker term, for both colours.
+    @Test void pieceValuesAndAttackerTermsMatchTheFormula() {
+        Map<Character, Integer> valueByType = Map.of(
+            Piece.PAWN_ALGEBRAIC, MvvLvaMoveComparator.PAWN_VALUE,
+            Piece.KNIGHT_ALGEBRAIC, MvvLvaMoveComparator.KNIGHT_VALUE,
+            Piece.BISHOP_ALGEBRAIC, MvvLvaMoveComparator.BISHOP_VALUE,
+            Piece.ROOK_ALGEBRAIC, MvvLvaMoveComparator.ROOK_VALUE,
+            Piece.QUEEN_ALGEBRAIC, MvvLvaMoveComparator.QUEEN_VALUE,
+            Piece.KING_ALGEBRAIC, MvvLvaMoveComparator.KING_VALUE);
+        int victim = MvvLvaMoveComparator.QUEEN_VALUE;
+
+        for (Piece piece : Piece.values()) {
+            if (piece == Piece.EMPTY) {
+                assertThat(MvvLvaMoveComparator.pieceToValue(piece)).isZero();
+                continue;
+            }
+            int value = valueByType.get(piece.getAlgebraicChar());
+            assertThat(MvvLvaMoveComparator.pieceToValue(piece)).as(piece.name()).isEqualTo(value);
+            assertThat(MvvLvaMoveComparator.mvvLva(victim, piece)).as(piece.name())
+                .isEqualTo(victim * MvvLvaMoveComparator.VICTIM_WEIGHT + MvvLvaMoveComparator.KING_VALUE / value);
+        }
+        assertThat(MvvLvaMoveComparator.pieceToValue(null)).isZero();
     }
 
 }

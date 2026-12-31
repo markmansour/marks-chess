@@ -40,6 +40,11 @@ Search speed
   cache alone took 6.32 s (-1.1%). Locally search time fell 3.6%. About $0.01 of AWS spot time.
   Elo: +12 (95% CI +5 to +18) over 6,000 games against main 6b6a5c3 at 10+0.1, about $1.75 of AWS
   spot time. Each build lost one game on time; neither had the deadline fix under UCI robustness.
+* MVV-LVA scores come from per-piece tables instead of a `switch` on `getAlgebraicChar()`, which
+  called `Character.toUpperCase` on every lookup, plus a division for the attacker term. The tables
+  preserve scores for valid attackers, so node counts are unchanged. Search time 5.88 s -> 5.73 s
+  (-2.6%) on the `jvm-bench` positions, faster in all 5 rounds; under $0.01 of AWS spot time. Elo:
+  not measured.
 
 UCI robustness
 * The search stops promptly once the deadline passes. After the timeout, `alphaBeta` could keep
