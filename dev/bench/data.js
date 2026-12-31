@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798691836554,
+  "lastUpdate": 1798692316112,
   "repoUrl": "https://github.com/markmansour/marks-chess",
   "entries": {
     "Perft throughput": [
@@ -1519,6 +1519,45 @@ window.BENCHMARK_DATA = {
           {
             "name": "perft epd-suite d4",
             "value": 24950079,
+            "unit": "nodes/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "119617370+markmansour@users.noreply.github.com",
+            "name": "Mark Mansour",
+            "username": "markmansour"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "92e5d82e0769fd3a3b25a0881ed07917d90eafb3",
+          "message": "Merge pull request #93 from markmansour/perf/mvv-lva-table\n\nLook up MVV-LVA values in per-piece tables",
+          "timestamp": "2026-12-30T20:44:51-08:00",
+          "tree_id": "97391a8c3f5510b21f573a65373de36367530d6f",
+          "url": "https://github.com/markmansour/marks-chess/commit/92e5d82e0769fd3a3b25a0881ed07917d90eafb3"
+        },
+        "date": 1798692315580,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "perft startpos d5",
+            "value": 14021927,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft kiwipete d4",
+            "value": 15959386,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft epd-suite d4",
+            "value": 17616050,
             "unit": "nodes/sec"
           }
         ]
