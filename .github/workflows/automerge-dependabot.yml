@@ -3,7 +3,9 @@
 # separate terms of service, privacy policy, and support
 # documentation.
 name: Dependabot auto-merge
-on: pull_request_target # Changed for security and token permissions
+# pull_request, not pull_request_target: GitHub blocks pull_request_target on public repositories by
+# default (startup failure on every PR). Dependabot's pull_request runs honor the permissions below.
+on: pull_request
 
 permissions:
   contents: write
@@ -12,8 +14,13 @@ permissions:
 jobs:
   dependabot:
     runs-on: ubuntu-latest
-    # Replaced loose check with the explicit dependabot actor check
-    if: github.actor == 'dependabot[bot]'
+    # Only Dependabot's own PRs in this repository, on runs Dependabot triggered: a human push to a
+    # Dependabot branch makes the human the actor. fetch-metadata also rejects non-Dependabot commits.
+    if: >-
+      github.repository == 'markmansour/marks-chess' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]'
     steps:
       - name: Dependabot metadata
         id: metadata
@@ -35,7 +42,7 @@ jobs:
         if: |
           steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
           steps.metadata.outputs.update-type == 'version-update:semver-minor'
-        run: gh pr merge --auto --squash "$PR_URL" # Changed --merge to --squash
+        run: gh pr merge --auto --merge "$PR_URL" # merge commits only: the changelog cites SHAs
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
