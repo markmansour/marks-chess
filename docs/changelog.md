@@ -31,6 +31,13 @@ Search speed
   (-18.4% against main in that run). Not Elo-tested on its own: a 2.7% speedup is below what 6,000
   games can resolve.
 
+UCI robustness
+* Every UCI line was printed twice: `UCI_Logger` was additive, so the root console appender repeated each
+  line with a timestamp (`13:11:15.211 [main] INFO UCI_Logger - info depth ...`). GUIs ignore the copy but
+  still read it; sparse endgames print over 100 `info` lines a move.
+* The UCI loop no longer keeps every input line in a `StringBuilder` that nothing read. cutechess keeps one
+  engine process for a whole match, so it grew with every `position ... moves` line.
+
 Tooling
 * `tournament.sh` (and `aws.sh`) take `TRACE=1`: cutechess's timestamped protocol trace, cut to `go`,
   `bestmove`, `isready` and `readyok`, goes to `trace.log`, and `vmstat` samples the host every 5 s into

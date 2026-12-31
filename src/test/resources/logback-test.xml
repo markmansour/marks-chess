@@ -38,7 +38,8 @@
         <appender-ref ref="STDOUT" />
     </root>
 
-    <logger name="UCI_Logger" level="info">
+    <!-- additivity off, as in production: otherwise the root STDOUT appender repeats every UCI line -->
+    <logger name="UCI_Logger" level="info" additivity="false">
         <appender-ref ref="PlainAppender"/>
     </logger>
 

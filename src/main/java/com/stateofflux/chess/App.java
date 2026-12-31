@@ -118,7 +118,6 @@ public class App
     public void uciLoop() {
         logger.atInfo().log("log level info? " + logger.isInfoEnabled());
         logger.atDebug().log("log level debug? " + logger.isDebugEnabled());
-        StringBuilder sb = new StringBuilder();
 
         @SuppressWarnings("PMD.CloseResource")  // wraps System.in, which must stay open
         final Scanner scanner = new Scanner(System.in, StandardCharsets.UTF_8);
@@ -222,13 +221,9 @@ public class App
                 }
                 default -> uci_logger.atError().log("Unknown command: '{}'. Type help for more information.", line);
             }
-
-            sb.append(line).append(System.lineSeparator());
         }
 
         scanner.close();
-
-        // logger.atDebug().log(sb.toString());
     }
 
     private static void perft(String[] lineParts, Game game) {
