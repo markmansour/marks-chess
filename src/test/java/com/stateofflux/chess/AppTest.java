@@ -18,6 +18,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SuppressWarnings("PMD.AvoidDuplicateLiterals")  // positions and moves repeat across tests
 class AppTest {
     private static final int MIN_BESTMOVES_FOR_GO_FORMS = 6;
+    private static final String UCI_LOGGER_NAME = "UCI_Logger";
+    private static final String NAME_ATTRIBUTE = "name";
     private static final int MIN_BESTMOVES_AFTER_MALFORMED = 4;
     private static final int HASH_REQUEST_MB = 100;
     private static final int HASH_REQUEST_ROUNDED_MB = 64;
@@ -215,5 +217,30 @@ class AppTest {
         run(app, "setoption name Hash value " + HASH_SECOND_MB + "\nposition startpos\n");
         assertThat(black.getTranspositionTable()).isSameAs(white.getTranspositionTable());
         assertThat(white.getTtHashSize()).isEqualTo(ENTRIES_FOR_32_MB);
+    }
+
+    @Test public void goWithNoLegalMoveAnswersTheNullMoveAndKeepsRunning() throws Exception {
+        // black is checkmated; the loop must answer and then serve the next search
+        String out = run(ttApp(), "position fen 7k/7Q/6K1/8/8/8/8/8 b - - 0 1\ngo depth 3\n"
+            + "position startpos\ngo depth 1\n");
+        assertThat(out).contains("bestmove 0000");
+        assertThat(out).containsPattern("bestmove [a-h][12][a-h][34]");
+    }
+
+    @Test public void productionLoggingPrintsEachUciLineOnce() throws Exception {
+        // An additive UCI_Logger also writes every line through the root console appender, timestamped.
+        var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        try (InputStream in = App.class.getResourceAsStream("/logback.xml")) {
+            assertThat(in).isNotNull();
+            var loggers = factory.newDocumentBuilder().parse(in).getElementsByTagName("logger");
+            String additivity = null;
+            for (int i = 0; i < loggers.getLength(); i++) {
+                var e = (org.w3c.dom.Element) loggers.item(i);
+                if (UCI_LOGGER_NAME.equals(e.getAttribute(NAME_ATTRIBUTE)))
+                    additivity = e.getAttribute("additivity");
+            }
+            assertThat(additivity).isEqualTo("false");
+        }
     }
 }

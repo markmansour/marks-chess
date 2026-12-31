@@ -31,7 +31,42 @@ Search speed
   (-18.4% against main in that run). Not Elo-tested on its own: a 2.7% speedup is below what 6,000
   games can resolve.
 
+UCI robustness
+* The search stops promptly once the deadline passes. After the timeout, `alphaBeta` could keep
+  searching first moves and eligible null moves, and `quiesce` had no entry guard. In deep
+  king-and-pawn endings (iterations reach depth 80-96) that ran 0.3-3.3 s past the deadline at
+  10+0.1, enough to lose on time; one trace showed 575k nodes searched after the deadline. Both now
+  return alpha at entry once timed out, the search skips `recordQuietCutoff` once the timeout is
+  detected, and UCI `info` lines come only from completed iterations. Four K+P positions at
+  2.3+0.1, 300 games per build, run locally with cutechess: 3 time losses and a maximum
+  `go`-to-`bestmove` latency of 3,335 ms before; none and 276 ms after.
+* The search checks the clock before starting each iteration after the first. The node counter reads the
+  clock only every 256 nodes, so a deadline that passed between iterations went unnoticed until the next
+  iteration's first check.
+* `go` in a position with no legal moves answers `bestmove 0000` instead of throwing and ending the engine
+  (mate or stalemate; GUIs do not normally send it, but the protocol defines the answer). If the deadline
+  passes before depth 1 completes, the search plays the first legal move instead of throwing on an empty
+  variation, which ended the engine and forfeited the game.
+* Every UCI line was printed twice: `UCI_Logger` was additive, so the root console appender repeated each
+  line with a timestamp (`13:11:15.211 [main] INFO UCI_Logger - info depth ...`). GUIs ignore the copy but
+  still read it; sparse endgames print over 100 `info` lines a move.
+* The UCI loop no longer keeps every input line in a `StringBuilder` that nothing read. cutechess keeps one
+  engine process for a whole match, so it grew with every `position ... moves` line.
+* Elo of these changes together: +4 (95% CI -3 to +11) over 6,000 games against main 6b6a5c3 at
+  10+0.1, about $1.76 of AWS spot time. Neutral, as expected: they fix failures, not play. This
+  build's slowest move took 410 ms, the first move of a game with 9,814 ms left, and it lost no game
+  on time.
+  Main's slowest took 2,681 ms; main lost one game on time and one to a connection stall. A first
+  run of 5,000 games without the deadline fix scored +3 (-4 to +11); that build's slowest move took
+  1,734 ms. About $1.57.
+
 Tooling
+* `tournament.sh` (and `aws.sh`) take `TRACE=1`: cutechess's timestamped protocol trace, cut to `go`,
+  `bestmove`, `isready` and `readyok`, goes to `trace.log`, and `vmstat` samples the host every 5 s into
+  `vmstat.log`. Matching `go` and `bestmove` lines give each move's latency as cutechess measures it.
+* `rate.sh` overcounted failures: cutechess's end-of-match summary repeats each reason
+  (`"Loss: White loses on time": 1`, `"Win: White loses on time": 1`), so one time loss showed as
+  three. It now skips those summary lines, and `aws.sh status` counts only finished games lost on time.
 * `tools/elo/jvm-bench.py` compares jars as well as JVM options: a variant's optional third field
   names a jar (`--variant 'label|options|jar'`), and `aws.sh jvm-bench` uploads `BENCH_JARS` for
   it (each as `jars/<parent dir>/e.jar`; names must be distinct and match `[A-Za-z0-9._-]+`). All

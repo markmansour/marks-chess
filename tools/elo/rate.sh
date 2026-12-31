@@ -28,7 +28,8 @@ log=$(dirname "$pgn")/cutechess.log
 echo
 echo "Games: $(grep -c '^\[Result' "$pgn")"
 for what in 'loses on time' 'disconnects' 'connection stalls' 'illegal move' 'Cannot start engine'; do
-  n=$(grep -c "$what" "$log" || true)
+  # Skip the end-of-match summary ("Loss: White loses on time": 1), which repeats each reason.
+  n=$(grep -v '^ *"' "$log" | grep -c "$what" || true)
   [ "$n" -gt 0 ] && echo "WARNING: $n x '$what' (see $log)"
 done
 true

@@ -140,6 +140,11 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
 
         // A single legal move needs no search.
         MoveList<Move> rootMoves = game.generateMoves();
+        if (rootMoves.isEmpty()) {
+            // Mate or stalemate: no move to play. UCI callers answer "bestmove 0000".
+            principalVariation = new ArrayList<>();
+            return null;
+        }
         if (rootMoves.size() == 1) {
             Move only = rootMoves.get(0);
             principalVariation = new ArrayList<>(List.of(only));
@@ -162,6 +167,10 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
 
         // Iterative Deepening loop
         for (int depth = 1; depth <= maxDepth && !timedOut; depth++) {
+            // The node counter checks the clock only every TIME_CHECK_INTERVAL nodes, so the deadline can pass
+            // between iterations unnoticed; a new iteration would then run until its first check.
+            if (depth > 1 && timer.incrementIsUsed())
+                break;
             xml.atDebug().log("<iteration depth=\"{}\">", depth);
 
             List<Move> currentVariation = new ArrayList<>();
@@ -187,20 +196,27 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             );
             xml.atDebug().log("</iteration>");
 
-            uci_logger.atInfo().log("info depth {} score {} nodes {} nps {} hashfull {} time {} pv {}",
-                depth,
-                score,
-                getNodesVisited(),
-                nodesPerSecond(),
-                tt.getHashfull(),
-                TimeUnit.NANOSECONDS.toMillis(timer.incrementTimeUsed()),
-                currentVariation.stream().map(Move::toLongSan).collect(Collectors.joining(" "))
-            );
+            // An interrupted iteration's score is only a search-window bound and its variation is partial.
+            if (!timedOut)
+                uci_logger.atInfo().log("info depth {} score {} nodes {} nps {} hashfull {} time {} pv {}",
+                    depth,
+                    score,
+                    getNodesVisited(),
+                    nodesPerSecond(),
+                    tt.getHashfull(),
+                    TimeUnit.NANOSECONDS.toMillis(timer.incrementTimeUsed()),
+                    currentVariation.stream().map(Move::toLongSan).collect(Collectors.joining(" "))
+                );
         }
         xml.atDebug().log("</chess>");
 
         if(xml.isDebugEnabled())
             MDC.remove(MDC_PLY_KEY);
+
+        // The deadline passed before depth 1 completed, so no variation survived. Any legal move beats
+        // forfeiting; the root moves are already generated.
+        if (bestVariation.isEmpty())
+            bestVariation = new ArrayList<>(List.of(rootMoves.get(0)));
 
         logger.atDebug().log("best variation: {}", bestVariation);
         principalVariation = bestVariation;
@@ -281,6 +297,12 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
     /** @param nullMoveAllowed false directly after a null move, so two passes never follow each other. */
     private int alphaBeta(Game game, int depth, int alpha, int beta, int ply, List<Move> principalVariation,
                           boolean nullMoveAllowed) {
+        // Past the deadline the iteration will be discarded, so search nothing more. Without this a node
+        // still searched its first move and its null move in full, a recursion that grows exponentially with
+        // the remaining depth: in deep endgame iterations it ran hundreds of milliseconds past the deadline.
+        if (timedOut)
+            return alpha;
+
         int alphaOrig = alpha;
 
         // Repetition or the 50-move rule: a draw. Not at the root, which must return a move. Checked
@@ -396,6 +418,7 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
 
             // even if we've timed out, keep going one more time to ensure we have a best move as the cost
             // of an extra iteration should be cheap
+            // (After a timeout that child returns at once: see the check at the top of alphaBeta.)
             if (timedOut && bestVariation != null) {
                 game.undo();
                 break;
@@ -443,7 +466,8 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
             alpha = Math.max(alpha, value);
 
             if (alpha >= beta) {
-                if (!move.isCapture() && !move.isPromoting())
+                // Not after a timeout: the child's score is then a placeholder, and history outlives the search.
+                if (!move.isCapture() && !move.isPromoting() && !timedOut)
                     recordQuietCutoff(move, ply, side, depth);
                 break;  // Alpha-beta cutoff
             }
@@ -471,6 +495,9 @@ public class AlphaBetaPlayerWithTT extends BasicNegaMaxPlayer {
      * legal evasion is searched, and no evasions means mate. Fail-soft; no TT use; PV-neutral.
      */
     int quiesce(Game game, int alpha, int beta, int ply) {
+        if (timedOut)
+            return alpha;   // the iteration will be discarded; see alphaBeta
+
         boolean inCheck = game.isChecked();
         int best;
 
