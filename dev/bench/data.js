@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798691556628,
+  "lastUpdate": 1798691836554,
   "repoUrl": "https://github.com/markmansour/marks-chess",
   "entries": {
     "Perft throughput": [
@@ -1480,6 +1480,45 @@ window.BENCHMARK_DATA = {
           {
             "name": "perft epd-suite d4",
             "value": 23375791,
+            "unit": "nodes/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "119617370+markmansour@users.noreply.github.com",
+            "name": "Mark Mansour",
+            "username": "markmansour"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "92b5a6c9a32f22bfae932af0e83c9fbec56a4679",
+          "message": "Merge pull request #92 from markmansour/tools/launch-hang\n\nReturn from aws.sh start once tournaments start",
+          "timestamp": "2026-12-30T20:36:54-08:00",
+          "tree_id": "8b3b8cff1a7f7950a99e128af0ad769f31c9cb47",
+          "url": "https://github.com/markmansour/marks-chess/commit/92b5a6c9a32f22bfae932af0e83c9fbec56a4679"
+        },
+        "date": 1798691836104,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "perft startpos d5",
+            "value": 8611697,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft kiwipete d4",
+            "value": 14591439,
+            "unit": "nodes/sec"
+          },
+          {
+            "name": "perft epd-suite d4",
+            "value": 24950079,
             "unit": "nodes/sec"
           }
         ]
