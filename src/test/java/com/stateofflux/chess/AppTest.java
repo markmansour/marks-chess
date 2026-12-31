@@ -219,6 +219,14 @@ class AppTest {
         assertThat(white.getTtHashSize()).isEqualTo(ENTRIES_FOR_32_MB);
     }
 
+    @Test public void goWithNoLegalMoveAnswersTheNullMoveAndKeepsRunning() throws Exception {
+        // black is checkmated; the loop must answer and then serve the next search
+        String out = run(ttApp(), "position fen 7k/7Q/6K1/8/8/8/8/8 b - - 0 1\ngo depth 3\n"
+            + "position startpos\ngo depth 1\n");
+        assertThat(out).contains("bestmove 0000");
+        assertThat(out).containsPattern("bestmove [a-h][12][a-h][34]");
+    }
+
     @Test public void productionLoggingPrintsEachUciLineOnce() throws Exception {
         // An additive UCI_Logger also writes every line through the root console appender, timestamped.
         var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();

@@ -37,6 +37,7 @@ public class App
     private static final String VALUE_TOKEN = "value";
     private static final String HASH_OPTION = "Hash";
     private static final String MOVE_OVERHEAD_OPTION = "Move Overhead";
+    private static final String UCI_NULL_MOVE = "0000";
 
     /*
      * To run this from the command line:
@@ -172,7 +173,9 @@ public class App
                             p.setSearchDepth(go.depth());
                         try {
                             Move m = p.getNextMove(game);
-                            uci_logger.atInfo().log("bestmove " + m.toLongSan().toLowerCase(Locale.ROOT));   // UCI promotions are lower case
+                            // null: no legal move (mate or stalemate); UCI's null move is 0000
+                            String best = m == null ? UCI_NULL_MOVE : m.toLongSan().toLowerCase(Locale.ROOT);   // UCI promotions are lower case
+                            uci_logger.atInfo().log("bestmove " + best);
                         } finally {
                             p.setSearchDepth(configuredDepth);
                         }
