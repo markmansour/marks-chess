@@ -71,6 +71,10 @@ UCI robustness
   1,734 ms. About $1.57.
 
 Tooling
+* Dependabot auto-merge runs again. GitHub now blocks `pull_request_target` on public repositories
+  by default, so the workflow failed at startup on every PR and merged nothing. It triggers on
+  `pull_request`, runs only for Dependabot's own PRs on runs Dependabot triggered, and merges with a
+  merge commit instead of a squash, since the changelog and commit messages cite SHAs.
 * `tournament.sh` (and `aws.sh`) take `TRACE=1`: cutechess's timestamped protocol trace, cut to `go`,
   `bestmove`, `isready` and `readyok`, goes to `trace.log`, and `vmstat` samples the host every 5 s into
   `vmstat.log`. Matching `go` and `bestmove` lines give each move's latency as cutechess measures it.
