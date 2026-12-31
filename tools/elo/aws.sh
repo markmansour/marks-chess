@@ -98,10 +98,14 @@ provision() {
   retry rsync -az --delete -e "ssh ${SSH_OPTS[*]}" "$ENGINES_DIR/" "$SSH_USER@$h:elo/engines/"
   retry rsync -az -e "ssh ${SSH_OPTS[*]}" "$ELO_HOME/books/8moves_v3.pgn" "$SSH_USER@$h:elo/books/"
   retry on "$h" "sudo bash elo/remote-bootstrap.sh"   # skips anything already installed
-  # Start once: a retry after a dropped connection must not launch a second tournament.
-  retry on "$h" "cd elo && { [ -e run/settings.txt ] || ELO_HOME=\$HOME/elo OUT=\$HOME/elo/run TC='${TC:-10+0.1}' \
+  # Start once: a retry after a dropped connection must not launch a second tournament. mkdir is
+  # atomic, so exactly one call claims the start; a losing retry launches nothing and leaves run.out alone.
+  # The & sits in the braces so it backgrounds tournament.sh alone, with its output redirected.
+  # Backgrounding a whole "check || start" list forks a subshell that holds this ssh session's
+  # stdout open until the tournament ends, so the session (and start) hung for the whole run.
+  retry on "$h" "cd elo || exit 1; if mkdir started 2>/dev/null; then { ELO_HOME=\$HOME/elo OUT=\$HOME/elo/run TC='${TC:-10+0.1}' \
            ROUNDS='$rounds' SEED='$seed' CONCURRENCY='${CONCURRENCY:-7}' ANCHOR_ELO='${ANCHOR_ELO:-1320}' TRACE='${TRACE:-0}' \
-           nohup ./tournament.sh > run.out 2>&1 < /dev/null & }; sleep 2; [ -e run/settings.txt ]"
+           nohup ./tournament.sh > run.out 2>&1 < /dev/null & }; fi; sleep 2; [ -e run/settings.txt ]"
   echo "instance $n ($id, $h): $rounds rounds, seed $seed"
 }
 

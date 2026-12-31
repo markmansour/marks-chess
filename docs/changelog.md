@@ -71,6 +71,11 @@ UCI robustness
   1,734 ms. About $1.57.
 
 Tooling
+* `aws.sh start` returns after each tournament's startup check, instead of holding an ssh session open
+  per instance until its tournament ended. The remote start command backgrounded the whole
+  "already started? || start" list, so the forked subshell kept the session's stdout open while it
+  waited for `tournament.sh`. The `&` now backgrounds `tournament.sh` alone. The start is claimed with
+  an atomic `mkdir`, so a retried call cannot launch a second tournament while the first starts up.
 * Dependabot auto-merge runs again. GitHub now blocks `pull_request_target` on public repositories
   by default, so the workflow failed at startup on every PR and merged nothing. It triggers on
   `pull_request`, runs only for Dependabot's own PRs on runs Dependabot triggered, and merges with a
