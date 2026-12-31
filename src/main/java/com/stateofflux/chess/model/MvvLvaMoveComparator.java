@@ -16,10 +16,26 @@ public class MvvLvaMoveComparator implements java.util.Comparator<Move>, Seriali
     /** Victim value is scaled by this so the victim always dominates the attacker term. */
     public static final int VICTIM_WEIGHT = 100;
 
-    public static int pieceToValue(Piece piece) {
-        if(piece == null)
-            return 0;
+    // Per-piece lookups, indexed by ordinal. The ordering code scores every capture at every node, and
+    // the switch below goes through getAlgebraicChar (Character.toUpperCase) and the attacker term
+    // divides; the tables hold the same values.
+    private static final int[] VALUE_BY_PIECE = new int[Piece.values().length];
+    private static final int[] ATTACKER_TERM_BY_PIECE = new int[Piece.values().length];
 
+    static {
+        for (Piece piece : Piece.values()) {
+            int value = valueOf(piece);
+            VALUE_BY_PIECE[piece.ordinal()] = value;
+            // EMPTY is never an attacker; 0 keeps the table total rather than dividing by zero.
+            ATTACKER_TERM_BY_PIECE[piece.ordinal()] = value == 0 ? 0 : KING_VALUE / value;
+        }
+    }
+
+    public static int pieceToValue(Piece piece) {
+        return piece == null ? 0 : VALUE_BY_PIECE[piece.ordinal()];
+    }
+
+    private static int valueOf(Piece piece) {
         return switch(piece.getAlgebraicChar()) {
             case Piece.PAWN_ALGEBRAIC -> PAWN_VALUE;
             case Piece.ROOK_ALGEBRAIC -> ROOK_VALUE;
@@ -36,7 +52,7 @@ public class MvvLvaMoveComparator implements java.util.Comparator<Move>, Seriali
      * KING_VALUE / attacker, which runs from 200 (pawn attacker) down to 1 (king attacker).
      */
     public static int mvvLva(int victimValue, Piece attacker) {
-        return victimValue * VICTIM_WEIGHT + KING_VALUE / pieceToValue(attacker);
+        return victimValue * VICTIM_WEIGHT + ATTACKER_TERM_BY_PIECE[attacker.ordinal()];
     }
 
     @Override
@@ -45,7 +61,6 @@ public class MvvLvaMoveComparator implements java.util.Comparator<Move>, Seriali
         if(!m1.isCapture() && !m2.isCapture())
             return 0;
 
-        // TODO: Convert the formula into a lookup table.  Two benefits, faster and easier to tune.
         int m1Value = mvvLva(pieceToValue(m1.getCapturePiece()), m1.getPiece());
         int m2Value = mvvLva(pieceToValue(m2.getCapturePiece()), m2.getPiece());
 
