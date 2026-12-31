@@ -30,6 +30,16 @@ Search speed
   are unchanged. Search time 6.33 s -> 6.16 s (-2.7%), in a separate run where main took 7.54 s
   (-18.4% against main in that run). Not Elo-tested on its own: a 2.7% speedup is below what 6,000
   games can resolve.
+* Move ordering reuses per-ply scratch arrays instead of allocating two arrays per `orderMoves`
+  call (it falls back to fresh arrays beyond the scratch limits). Quiescence uses the same stable
+  insertion sort instead of `List.sort` with `Comparator.comparingInt`, scoring each move once.
+  Both sorts keep generation order for equal scores, as before, so move order and node counts
+  are unchanged. `TranspositionTable` decodes node types from a cached `NodeType.values()` array
+  instead of a fresh copy on each table hit. Search time 6.39 s -> 5.71 s (-10.5%) on the
+  `jvm-bench` positions (14 engines at once on a c8g.4xlarge, mean of 5 rounds); the node-type
+  cache alone took 6.32 s (-1.1%). Locally search time fell 3.6%. About $0.01 of AWS spot time.
+  Elo: +12 (95% CI +5 to +18) over 6,000 games against main 6b6a5c3 at 10+0.1, about $1.75 of AWS
+  spot time. Each build lost one game on time; neither had the deadline fix under UCI robustness.
 
 UCI robustness
 * The search stops promptly once the deadline passes. After the timeout, `alphaBeta` could keep
